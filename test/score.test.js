@@ -460,3 +460,28 @@ test("gravação da previsão: igual não regrava, diferente regrava, sem mar ou
     assert.equal(fs.readFileSync(destino, "utf8"), depois);
   } finally { globalThis.fetch = original; console.log = log; }
 });
+
+test("escala do vento: limites das faixas", () => {
+  assert.deepEqual([0, 11, 12, 15, 19, 20, 28, 29, 38, 39, 90].map((v) => BS.nivelVento(v).nome),
+    ["Muito fraco", "Muito fraco", "Fraco", "Fraco", "Fraco", "Moderado", "Moderado", "Forte", "Forte", "Muito forte", "Muito forte"]);
+  assert.equal(BS.nivelVento(11.6).nome, "Fraco"); // na tela aparece 12
+  assert.equal(BS.nivelVento(null), null);
+});
+
+test("areia no vento: fina levanta antes da grossa, e molhada não levanta", () => {
+  const v = (ventoAreia, muda) => ({ ventoAreia, chuvaMm: 0, chuva24: 0, ...muda });
+  const nivel = (grao, ...a) => BS.areiaNoVento({ grao }, v(...a)).nivel;
+  assert.deepEqual(["fina", "media", "grossa", undefined].map((g) => nivel(g, 24)), ["pode levantar", "parada", "parada", "parada"]);
+  assert.equal(nivel("fina", 33), "voando");
+  assert.equal(nivel("fina", 33, { chuva24: 8 }), "parada");
+  assert.equal(BS.areiaNoVento({}, {}), null);
+});
+
+test("vento forte limita o clima, menos no surf", () => {
+  const forte = { vento: 40, rajada: 55, ventoDir: 45 };
+  const r = nota("ingleses", forte);
+  assert.ok(r.categorias.clima.nota <= 6, String(r.categorias.clima.nota));
+  assert.ok(r.alertas.some((a) => a.texto.includes("Vento forte na areia")));
+  assert.ok(!nota("ingleses", forte, "surf").alertas.some((a) => a.texto.includes("na areia,")));
+  assert.ok(nota("ingleses", { vento: 24, rajada: 40, ventoDir: 45 }).nota < nota("ingleses", { vento: 24, rajada: 40, ventoDir: 225 }).nota);
+});

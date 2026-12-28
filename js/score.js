@@ -25,6 +25,16 @@
     { ate: 0.3, nome: "Quase sem ondas" }, { ate: 0.6, nome: "Ondas fracas" }, { ate: 1, nome: "Ondas moderadas" },
     { ate: 1.6, nome: "Ondas fortes" }, { ate: Infinity, nome: "Ondas muito fortes" },
   ];
+  // Faixas da escala Beaufort (km/h, vento médio), com nomes para quem está na areia.
+  const NIVEIS_VENTO = [
+    { ate: 12, nome: "Muito fraco", faixa: "até 11" }, { ate: 20, nome: "Fraco", faixa: "12 a 19" }, { ate: 29, nome: "Moderado", faixa: "20 a 28" },
+    { ate: 39, nome: "Forte", faixa: "29 a 38" }, { ate: Infinity, nome: "Muito forte", faixa: "39 ou mais" },
+  ];
+  // Vento na areia (km/h) que começa a levantar areia seca: cerca de 6 m/s para a fina. A diferença entre os tipos é estimativa.
+  const LEVANTA_AREIA = { fina: 22, media: 26, grossa: 34 };
+  const AREIA_VOANDO = 10; // km/h acima do início: deixa de ser só rente ao chão
+  const DESCONTO_AREIA = 25; // pontos (de 100) que a areia voando tira da subnota de vento
+  const VENTO_RUIM = 32; // km/h na areia a partir dos quais o vento limita a nota de clima
   const QUEDA_PRESSAO = -3; // hPa em 3 h: sinal de frente chegando
 
   // [valor medido, subnota]
@@ -196,6 +206,16 @@
     return misto * (0.825 + 0.175 * alinhamento(h.ventoDir, praia.frente));
   }
 
+  const nivelVento = (vento) => (ok(vento) ? NIVEIS_VENTO.find((n) => Math.round(vento) < n.ate) : null);
+
+  /** Quanto o vento levanta de areia: grau de 0 (nada) a 1 (voando). Areia molhada não voa. */
+  function areiaNoVento(praia, v) {
+    if (!ok(v.ventoAreia)) return null;
+    const molhada = v.chuvaMm >= 0.2 || v.chuva24 >= 5;
+    const grau = molhada ? 0 : limitar((v.ventoAreia - LEVANTA_AREIA[praia.grao || "media"]) / AREIA_VOANDO, 0, 1);
+    return { molhada, grau, nivel: grau === 0 ? "parada" : grau < 1 ? "pode levantar" : "voando" };
+  }
+
   /** Acrescenta a uma hora do modelo os valores estimados para a praia. */
   function horaNaPraia(praia, h) {
     const partes = partesDaOnda(praia, h);
@@ -257,6 +277,8 @@
       const forte = limitar((v.vento || 0) / 20, 0, 1); // vento fraco não importa de onde vem
       vento = limitar(vento - 35 * forte * alinhamento(v.ventoDir, praia.frente), 0, 100);
     }
+    const areiaSolta = areiaNoVento(praia, v);
+    if (vento !== null && !perfil.ventoTerral && areiaSolta) vento = Math.max(0, vento - DESCONTO_AREIA * areiaSolta.grau);
     const limpeza = qualidadeDaAgua(praia);
     const entorno = BS.entorno ? BS.entorno(praia) : {};
     const fixa = (x) => (ok(x) ? x : null);
@@ -297,6 +319,10 @@
     const agua = ventoNaAgua(praia, v);
     if (!perfil.ventoTerral && agua && agua.lado === "terra" && agua.forte) {
       t.push({ cat: "mar", teto: 10, texto: "Vento da terra: boias e pranchas podem ser levadas para longe da costa" }); // só avisa
+    }
+    // Sol e calor não compensam vento forte na areia: o teto cai de 8 (32 km/h) até 4 (48 km/h).
+    if (!perfil.ventoTerral && v.ventoAreia >= VENTO_RUIM) {
+      t.push({ cat: "clima", teto: limitar(8 - (v.ventoAreia - VENTO_RUIM) / 4, 4, 8), texto: `Vento forte na areia${ok(v.rajada) ? `, com rajadas de ${Math.round(v.rajada)} km/h` : ""}` });
     }
     if (v.rajada >= 60) t.push({ cat: perfil.pesos.clima.vento ? "clima" : "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
     if (v.chuva24 >= 20) t.push({ cat: "mar", teto: 5, texto: `${Math.round(v.chuva24)} mm de chuva nas 24 h anteriores: evite entrar no mar` });
@@ -409,7 +435,7 @@
   }
 
   Object.assign(BS, {
-    PERFIS, FATORES, CATEGORIAS, NIVEIS, CURVAS, NIVEIS_MAR,
-    curva, alinhamento, partesDaOnda, ondaNaPraia, ventoNaAgua, nivelMar, ventoNaPraia, horaNaPraia, agregar, qualidadeDaAgua, avaliar, nivel, montarIntervalos,
+    PERFIS, FATORES, CATEGORIAS, NIVEIS, CURVAS, NIVEIS_MAR, NIVEIS_VENTO,
+    curva, alinhamento, partesDaOnda, ondaNaPraia, ventoNaAgua, nivelMar, nivelVento, areiaNoVento, ventoNaPraia, horaNaPraia, agregar, qualidadeDaAgua, avaliar, nivel, montarIntervalos,
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);
