@@ -2,7 +2,7 @@ name: Atualizar previsão e balneabilidade
 on:
   schedule:
     # O GitHub pode atrasar ou pular um horário; longe da hora cheia isso é mais raro.
-    - cron: "23 * * * *" # previsão: confere toda hora e só grava se mudou
+    - cron: "25 * * * *" # previsão: confere toda hora e só grava se mudou
     - cron: "41 9,21 * * *" # laudos do IMA e previsão: 6h41 e 18h41 de Brasília
   workflow_dispatch:
 permissions: {}
