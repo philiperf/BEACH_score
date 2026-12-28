@@ -9,7 +9,7 @@
   const URL_MAR = "https://marine-api.open-meteo.com/v1/marine";
   const DIAS = 7;
   const DIAS_PASSADOS = 2; // para somar a chuva que caiu antes da visita
-  const CHAVE = "beachscore:dados:v3";
+  const CHAVE = "beachscore:dados:v4";
   const ARQUIVO = "data/previsao.json";
   const VELHA_MS = 20 * 3600 * 1000; // maior intervalo normal entre gravações: 17 h, mais o atraso da Action
   const VALIDADE_MS = 12 * 3600 * 1000; // cache da consulta direta: no máximo 2 por dia por aparelho
@@ -19,7 +19,9 @@
     "precipitation", "weather_code", "cloud_cover", "pressure_msl", "wind_speed_10m",
     "wind_direction_10m", "wind_gusts_10m", "uv_index", "is_day",
   ];
-  const VARS_MAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature", "sea_level_height_msl"];
+  const VARS_MAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature", "sea_level_height_msl",
+    // A onda total separada em ondulação (vem de longe) e onda de vento (formada ali).
+    "swell_wave_height", "swell_wave_direction", "swell_wave_period", "wind_wave_height", "wind_wave_direction", "wind_wave_period"];
 
   function montarUrl(base, pontos, variaveis, extra) {
     const q = new URLSearchParams(Object.assign({
@@ -95,6 +97,12 @@
           ondaMar: doMar("wave_height"),
           ondaDir: doMar("wave_direction"),
           ondaPeriodo: doMar("wave_period"),
+          swell: doMar("swell_wave_height"),
+          swellDir: doMar("swell_wave_direction"),
+          swellPeriodo: doMar("swell_wave_period"),
+          vaga: doMar("wind_wave_height"),
+          vagaDir: doMar("wind_wave_direction"),
+          vagaPeriodo: doMar("wind_wave_period"),
           agua: doMar("sea_surface_temperature"),
           chuva24,
           // A chuva de anteontem ainda conta, mas menos.

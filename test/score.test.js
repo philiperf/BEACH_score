@@ -393,3 +393,37 @@ test("segurança: política ativa, sem código embutido, sem dados pessoais e ac
     assert.ok(!/[\w.+-]+@(gmail|hotmail|outlook|yahoo|icloud)\./i.test(ler(f)), f);
   }
 });
+
+test("vento: a praia exposta fica mais agitada que a abrigada, e inverte quando o vento vira", () => {
+  const mar = { ondaMar: 1, ondaDir: 100, ondaPeriodo: 7, swell: 0.8, swellDir: 100, swellPeriodo: 7, vaga: 0.6, vagaPeriodo: 3 };
+  const v = (id, ventoDir) => BS.horaNaPraia(praia(id), { ...HORA_BOA, ...mar, vento: 25, ventoDir, vagaDir: ventoDir });
+  const nordeste = 30, sul = 185;
+  for (const [id, frente, costas] of [["ingleses", nordeste, sul], ["jurere", nordeste, sul], ["pantano-do-sul", sul, nordeste]]) {
+    assert.ok(v(id, frente).forca > 1.2 * v(id, costas).forca, id);
+    assert.equal(BS.ventoNaAgua(praia(id), v(id, frente)).lado, "mar");
+    assert.equal(BS.ventoNaAgua(praia(id), v(id, costas)).agua, "lisa");
+  }
+  // A ondulação não depende do vento.
+  assert.equal(v("ingleses", nordeste).ondulacao, v("ingleses", sul).ondulacao);
+});
+
+test("onda: as partes somam em energia e cobrem a onda total do modelo", () => {
+  const h = { ondaMar: 1.3, ondaDir: 110, swell: 0.8, swellDir: 110, vaga: 0.6, vagaDir: 110, vento: 0, ventoDir: 110 };
+  const p = BS.partesDaOnda({ ...praia("mole"), frente: 110 }, h);
+  assert.ok(Math.abs(Math.hypot(p.ondulacao, p.doVento) - 1.3) < 1e-9);
+  assert.ok(Math.abs(p.doVento - 0.6) < 1e-9);
+});
+
+test("vento da terra forte avisa sobre boia sem mudar a nota; no surf não avisa", () => {
+  const boia = (r) => r.alertas.some((a) => a.texto.includes("boia"));
+  const terral = { vento: 24, rajada: 30, ventoDir: 170 };
+  assert.ok(boia(nota("jurere", terral)));
+  assert.ok(!boia(nota("jurere", { ...terral, ventoDir: 350 })) && !boia(nota("jurere", terral, "surf")));
+  assert.ok(nota("jurere", terral).alertas.every((a) => a.teto === 10));
+});
+
+test("previsão antiga, sem ondulação separada, ainda funciona", () => {
+  const v = BS.horaNaPraia(praia("mole"), { ...HORA_BOA, swell: null, vaga: null });
+  assert.ok(v.forca > 0.4 && BS.nivelMar(v.forca).nome);
+  assert.equal(BS.nivelMar(null), null);
+});

@@ -16,8 +16,15 @@
   const FOLGA = 1.5;
   const VALIDADE_LAUDO_DIAS = 45; // no inverno a coleta é mensal
   // Extensão típica de água (m) para o vento formar onda nas baías e nas lagoas.
-  const FETCH_BAIA_M = 8000;
-  const FETCH_LAGOA_M = 2000;
+  const PISTA_BAIA_M = 8000;
+  const PISTA_LAGOA_M = 2000;
+  const VENTO_MEXE = 10; // km/h vindos do mar a partir dos quais a água fica mexida
+  const VENTO_LEVA = 20; // km/h vindos da terra que arrastam boia e prancha
+  // Força = altura corrigida por período e vento (m). O último nível não tem fim.
+  const NIVEIS_MAR = [
+    { ate: 0.3, nome: "Quase sem onda" }, { ate: 0.6, nome: "Onda fraca" }, { ate: 1, nome: "Onda moderada" },
+    { ate: 1.6, nome: "Onda forte" }, { ate: Infinity, nome: "Onda muito forte" },
+  ];
   const QUEDA_PRESSAO = -3; // hPa em 3 h: sinal de frente chegando
 
   // [valor medido, subnota]
@@ -129,24 +136,56 @@
   /** 1 = vem de frente para a praia (do mar), -1 = vem de trás (da terra). Direções "de onde vem". */
   const alinhamento = (direcao, frente) => (ok(direcao) ? Math.cos(rad(direcao - frente)) : 0);
 
-  /** Altura estimada na arrebentação (m), a partir da onda em alto-mar ou do vento, nas baías. */
-  function ondaNaPraia(praia, h) {
+  /** Onda (m) que o vento levanta em uma pista curta de água. JONSWAP: Hs = 0,0016 · U · raiz(F/g). */
+  const ondaLocal = (vento, pista) => 0.0016 * (vento / 3.6) * Math.sqrt(pista / 9.81);
+  /** Quanto da onda chega, pela direção. Parte da ondulação contorna as pontas (minimo); a onda curta de vento, menos. */
+  const chega = (direcao, frente, minimo) => (ok(direcao) ? minimo + (1 - minimo) * Math.max(0, alinhamento(direcao, frente)) : 1);
+
+  /**
+   * Onda estimada na arrebentação, em duas partes: ondulacao (vem de longe) e doVento (formada perto).
+   * É a direção de cada uma contra a frente da praia que separa a praia exposta da abrigada.
+   */
+  function partesDaOnda(praia, h) {
+    const frontal = Math.max(0, alinhamento(h.ventoDir, praia.frente));
     if (praia.baia || praia.lagoa) {
       if (!ok(h.vento)) return null;
-      // Crescimento limitado pela pista (JONSWAP): Hs = 0,0016 · U · raiz(F/g)
-      const u = h.vento / 3.6;
-      const frontal = Math.max(0, alinhamento(h.ventoDir, praia.frente));
-      return 0.0016 * u * Math.sqrt((praia.lagoa ? FETCH_LAGOA_M : FETCH_BAIA_M) / 9.81) * (0.3 + 0.7 * frontal);
+      return { ondulacao: 0, doVento: ondaLocal(h.vento, praia.lagoa ? PISTA_LAGOA_M : PISTA_BAIA_M) * (0.3 + 0.7 * frontal) };
     }
     if (!ok(h.ondaMar)) return null;
-    // Parte da energia contorna as pontas (refração), por isso nunca zera.
-    const direcional = ok(h.ondaDir) ? 0.25 + 0.75 * Math.max(0, alinhamento(h.ondaDir, praia.frente)) : 1;
-    return h.ondaMar * praia.exposicao * direcional;
+    const swell = ok(h.swell) ? h.swell : h.ondaMar;
+    const vaga = ok(h.vaga) ? h.vaga : 0;
+    // O que falta para a onda total é ondulação secundária, com a direção média do mar.
+    const resto = ok(h.swell) ? Math.sqrt(Math.max(0, h.ondaMar ** 2 - swell ** 2 - vaga ** 2)) : 0;
+    return {
+      ondulacao: praia.exposicao * Math.hypot(swell * chega(ok(h.swell) ? h.swellDir : h.ondaDir, praia.frente, 0.25), resto * chega(h.ondaDir, praia.frente, 0.25)),
+      doVento: Math.max(praia.exposicao * vaga * chega(h.vagaDir, praia.frente, 0.1), ok(h.vento) ? ondaLocal(h.vento, praia.pista || PISTA_BAIA_M) * frontal : 0),
+    };
+  }
+  /** Altura total: a energia das partes se soma, não a altura. */
+  function ondaNaPraia(praia, h) {
+    const p = partesDaOnda(praia, h);
+    return p && Math.hypot(p.ondulacao, p.doVento);
   }
 
   /** Mesma altura com período longo quebra com mais força. */
-  const forcaDaOnda = (altura, periodo) =>
-    ok(altura) ? altura * (ok(periodo) ? limitar(Math.sqrt(periodo / 8), 0.8, 1.3) : 1) : null;
+  const pesoDoPeriodo = (periodo) => (ok(periodo) ? limitar(Math.sqrt(periodo / 8), 0.8, 1.3) : 1);
+  /**
+   * Vento do mar quase não aumenta a onda, mas a faz quebrar mais longe e espalhada: a faixa de arrebentação chega
+   * a dobrar em laboratório (Douglass, 1990). Os 25% são uma escolha, não uma medição. Vento da terra não reduz.
+   */
+  const agitacaoDoVento = (deFrente) => 1 + 0.25 * limitar((deFrente - VENTO_MEXE) / 25, 0, 1);
+
+  /** Lado do vento em relação à praia. deFrente em km/h: positivo vem do mar, negativo vem da terra. */
+  function ventoNaAgua(praia, v) {
+    if (!ok(v.vento) || !ok(v.ventoDir)) return null;
+    const a = alinhamento(v.ventoDir, praia.frente);
+    const deFrente = v.vento * a;
+    return {
+      lado: a > 0.5 ? "mar" : a < -0.5 ? "terra" : "lado", deFrente,
+      agua: deFrente >= 20 ? "picada" : deFrente >= VENTO_MEXE ? "mexida" : a < -0.5 && v.vento >= VENTO_MEXE ? "lisa" : v.vento >= 20 ? "mexida" : "pouco mexida",
+    };
+  }
+  const nivelMar = (forca) => (ok(forca) ? NIVEIS_MAR.find((n) => forca < n.ate) : null);
 
   /** Vento sentido na areia: vento de terra chega amortecido pelos morros e pela vegetação. */
   function ventoNaPraia(praia, h) {
@@ -157,12 +196,23 @@
 
   /** Acrescenta a uma hora do modelo os valores estimados para a praia. */
   function horaNaPraia(praia, h) {
-    const onda = ondaNaPraia(praia, h);
+    const partes = partesDaOnda(praia, h);
+    const fechada = praia.baia || praia.lagoa;
+    // O período do mar todo sobe com a ondulação secundária, mais longa, e cai com a onda de vento: vale o maior.
+    const periodos = [h.ondaPeriodo, h.swellPeriodo].filter(ok);
+    const periodo = fechada || !periodos.length ? null : Math.max(...periodos);
+    const forcaLimpa = partes && Math.hypot(partes.ondulacao * pesoDoPeriodo(periodo),
+      partes.doVento * (fechada ? 1 : 0.8)); // onda de vento tem período curto
+    const agua = ventoNaAgua(praia, h);
     // A previsão do mar não vale para as lagoas: nem temperatura, nem maré, nem ondulação.
-    const semMar = praia.lagoa ? { agua: null, mare: null, mareRel: null, mareTend: null, ondaMar: null, ondaDir: null, ondaPeriodo: null } : null;
+    const semMar = praia.lagoa ? { agua: null, mare: null, mareRel: null, mareTend: null, ondaMar: null, ondaDir: null, ondaPeriodo: null, swell: null, swellDir: null, swellPeriodo: null, vaga: null, vagaDir: null, vagaPeriodo: null } : null;
     return Object.assign({}, h, semMar, {
-      onda,
-      forca: forcaDaOnda(onda, praia.baia || praia.lagoa ? null : h.ondaPeriodo),
+      onda: partes && Math.hypot(partes.ondulacao, partes.doVento),
+      periodo,
+      ondulacao: partes && partes.ondulacao,
+      ondaVento: partes && partes.doVento,
+      forcaLimpa, // sem a agitação do vento: é a que vale no surf, onde o vento já é um fator à parte
+      forca: partes && forcaLimpa * (fechada || !agua ? 1 : agitacaoDoVento(agua.deFrente)),
       ventoAreia: ventoNaPraia(praia, h),
     });
   }
@@ -188,11 +238,12 @@
     const r = {};
     const t = media(validos(horas, "t"));
     if (t !== null) r.t = t + 1800; // meio do intervalo
-    for (const k of ["temp", "sensacao", "nuvens", "umidade", "agua", "pressao", "ondaPeriodo", "chuva24", "chuvaAnterior", "mare", "mareRel", "mareTend"]) r[k] = media(validos(horas, k));
-    for (const k of ["chuvaProb", "chuvaMm", "vento", "rajada", "ventoAreia", "uv", "ondaMar", "onda", "forca", "codigo"]) r[k] = maximo(validos(horas, k));
+    for (const k of ["temp", "sensacao", "nuvens", "umidade", "agua", "pressao", "periodo", "chuva24", "chuvaAnterior", "mare", "mareRel", "mareTend"]) r[k] = media(validos(horas, k));
+    for (const k of ["chuvaProb", "chuvaMm", "vento", "rajada", "ventoAreia", "uv", "ondaMar", "onda", "ondulacao", "ondaVento", "forca", "forcaLimpa", "codigo"]) r[k] = maximo(validos(horas, k));
     r.pressaoDelta = minimo(validos(horas, "pressaoDelta"));
     r.ventoDir = mediaDirecao(horas, "ventoDir");
     r.ondaDir = mediaDirecao(horas, "ondaDir");
+    r.swellDir = mediaDirecao(horas, "swellDir");
     return r;
   }
 
@@ -208,7 +259,7 @@
     const entorno = BS.entorno ? BS.entorno(praia) : {};
     const fixa = (x) => (ok(x) ? x : null);
     return {
-      ondas: curva(perfil.ondas, v.forca),
+      ondas: curva(perfil.ondas, perfil.ventoTerral ? v.forcaLimpa : v.forca),
       sensacao: curva(CURVAS.sensacao, v.sensacao),
       chuva: prob === null ? mm : mm === null ? prob : Math.min(prob, mm),
       vento,
@@ -241,21 +292,25 @@
     if (v.chuvaMm >= 4) t.push({ cat: "clima", teto: 3, texto: "Chuva forte prevista" });
     else if (v.chuvaMm >= 1) t.push({ cat: "clima", teto: 5, texto: "Chuva prevista" });
     if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Mar agitado para este perfil" });
+    const agua = ventoNaAgua(praia, v);
+    if (!perfil.ventoTerral && agua && agua.lado === "terra" && v.vento >= VENTO_LEVA) {
+      t.push({ cat: "mar", teto: 10, texto: "Vento da terra: leva boia e prancha para longe da areia" }); // só avisa
+    }
     if (v.rajada >= 60) t.push({ cat: perfil.pesos.clima.vento ? "clima" : "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
     if (v.chuva24 >= 20) t.push({ cat: "mar", teto: 5, texto: `${Math.round(v.chuva24)} mm de chuva nas 24 h anteriores: evite entrar no mar` });
-    const agua = qualidadeDaAgua(praia);
-    if (agua && agua.ruins.length) {
-      const todos = agua.ruins.length === agua.pontos.length;
+    const laudo = qualidadeDaAgua(praia);
+    if (laudo && laudo.ruins.length) {
+      const todos = laudo.ruins.length === laudo.pontos.length;
       // Todos os pontos impróprios: teto 4. Só parte deles: o teto sobe na proporção dos pontos próprios.
       t.push({
         cat: "mar",
-        teto: 9 - (5 * agua.ruins.length) / agua.pontos.length,
+        teto: 9 - (5 * laudo.ruins.length) / laudo.pontos.length,
         texto: todos ? "Água imprópria para banho no último laudo do IMA"
-          : `Água imprópria em ${agua.ruins.length} de ${agua.pontos.length} pontos de coleta do IMA`,
+          : `Água imprópria em ${laudo.ruins.length} de ${laudo.pontos.length} pontos de coleta do IMA`,
       });
     }
     // As baías recebem esgoto e quase sempre têm pontos impróprios: sem laudo, a nota não passa de boa.
-    if (!agua && (praia.baia || praia.lagoa)) t.push({ cat: "mar", teto: 6.5, texto: "Água sem análise do IMA nesta praia" });
+    if (!laudo && (praia.baia || praia.lagoa)) t.push({ cat: "mar", teto: 6.5, texto: "Água sem análise do IMA nesta praia" });
     if (ok(v.pressaoDelta) && v.pressaoDelta <= QUEDA_PRESSAO) t.push({ cat: "clima", teto: 10, texto: "Pressão caindo rápido: o tempo pode virar" }); // só avisa
     return t;
   }
@@ -352,7 +407,7 @@
   }
 
   Object.assign(BS, {
-    PERFIS, FATORES, CATEGORIAS, NIVEIS, CURVAS,
-    curva, alinhamento, ondaNaPraia, ventoNaPraia, horaNaPraia, agregar, qualidadeDaAgua, avaliar, nivel, montarIntervalos,
+    PERFIS, FATORES, CATEGORIAS, NIVEIS, CURVAS, NIVEIS_MAR,
+    curva, alinhamento, partesDaOnda, ondaNaPraia, ventoNaAgua, nivelMar, ventoNaPraia, horaNaPraia, agregar, qualidadeDaAgua, avaliar, nivel, montarIntervalos,
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);

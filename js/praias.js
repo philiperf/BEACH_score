@@ -8,6 +8,7 @@
  * baia      true nas praias das baías Norte/Sul: a ondulação oceânica não entra, então a
  *           onda é estimada pelo vento local (ver js/score.js).
  * lagoa     true nas lagoas: sem ondulação, maré nem temperatura da água na previsão.
+ * pista     metros de água à frente para o vento local formar onda, quando foge do padrão (js/score.js).
  * via       caminho saindo do Centro, quando foge do padrão da região (js/acesso.js).
  * ima       números dos pontos de coleta do IMA/SC (balneabilidade) nesta praia. Vazio = sem coleta.
  */
@@ -48,7 +49,7 @@
     p("joaquina", "Joaquina", "Leste", -27.6286, -48.4483, 140, 1, "leste", { ima: [33] }),
     // Sul
     p("campeche", "Campeche", "Sul", -27.6862, -48.4809, 110, 0.9, "sudeste", { ima: [35, 75, 89, 90] }),
-    p("ilha-do-campeche", "Ilha do Campeche", "Sul", -27.696, -48.467, 280, 0.3, "sudeste", { acesso: "barco", nota: "Só de barco e com limite diário de visitantes." }),
+    p("ilha-do-campeche", "Ilha do Campeche", "Sul", -27.696, -48.467, 280, 0.3, "sudeste", { pista: 1500, acesso: "barco", nota: "Só de barco e com limite diário de visitantes." }),
     p("morro-das-pedras", "Morro das Pedras", "Sul", -27.7178, -48.5038, 115, 1, "sudeste", { nota: "Praia de tombo, com correntes fortes.", ima: [91] }),
     p("armacao", "Armação", "Sul", -27.7485, -48.5035, 80, 0.6, "sudeste", { ima: [44, 64, 92] }),
     p("matadeiro", "Matadeiro", "Sul", -27.756, -48.499, 65, 0.8, "sudeste", { acesso: "trilha", nota: "Trilha curta a partir da Armação." }),

@@ -5,11 +5,12 @@ Notas de 0 a 10 para as praias e lagoas da Ilha de Florianópolis, agora e nos p
 **Abrir: <https://philiperf.github.io/BEACH_score/>**
 
 - Ranking e mapa do horário escolhido, com a explicação de cada nota.
-- Mapa com relevo e camadas de notas, vento (direção, velocidade e fluxo animado), temperatura do ar e da água. No site, também com ruas.
+- Mapa com relevo e camadas de notas, ondas, vento (direção, velocidade e fluxo animado), temperatura do ar e da água. No site, também com ruas.
 - Grade com todas as praias por horário.
 - Quatro notas por praia (clima, mar e areia, atrações, acesso e lotação), com pesos ajustáveis.
 - Foco de cada praia, atrações bem avaliadas, restaurantes próximos e rota no Waze ou Google Maps.
 - Três perfis: banho e areia, família com crianças e surf.
+- **Como está o mar:** ondulação, onda de vento, período e de que lado o vento bate, com um desenho da praia vista de cima e o mar hora a hora.
 - **Meu dia:** diz quando está livre e recebe praia, almoço e pôr do sol, com rota e texto para o WhatsApp.
 - **Comparar:** duas praias lado a lado, fator por fator.
 - Link de uma praia e horário para mandar no WhatsApp, favoritas, praias perto de você e melhores lugares para o pôr do sol.
@@ -67,7 +68,9 @@ Se o arquivo da previsão tiver mais de 20 h, o navegador consulta a Open-Meteo 
 
 Escolhas que podem parecer estranhas:
 
-- **Vento:** para banho é conforto na areia, então conta no clima. A agitação que ele causa na água já está em "ondas". No surf ele alisa ou estraga a onda, então conta no mar.
+- **Vento:** para banho é conforto na areia, então conta no clima. A agitação que ele causa na água entra em "ondas". No surf ele alisa ou estraga a onda, então conta no mar.
+- **Força da onda:** altura corrigida pelo período e pelo vento. O vento do mar soma até 25%: ele muda pouco a altura, mas faz a onda quebrar mais longe e espalhada ([Douglass, 1990](https://ascelibrary.com/doi/10.1061/%28ASCE%290733-950X%281990%29116%3A6%28651%29)). O estudo é de laboratório, e os 25% são uma escolha nossa. No surf esse aumento não entra, porque o vento já é um fator à parte.
+- **Vento da terra:** a partir de 20 km/h vira aviso, porque leva boia e prancha para longe. Não muda a nota.
 - **Pressão:** não tem peso, porque a previsão de chuva e vento já a considera. Queda de 3 hPa ou mais em 3 h vira aviso.
 - **Maré:** pesa mais em praia estreita do que em praia larga.
 - **Lagoas:** maré e temperatura da água não existem na previsão e saem da conta.
@@ -87,7 +90,7 @@ Restaurantes contam pela proximidade (valem metade a cada 2,5 km, até 8 km). A 
 
 ## Limitações
 
-- O modelo de ondas tem células de vários quilômetros. A onda em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por um fator de exposição (`exposicao`) definido à mão, ainda não calibrado com observações.
+- O modelo de ondas tem células de vários quilômetros. A onda em cada praia soma duas partes, ondulação (vem de longe) e onda de vento (formada perto), cada uma com sua direção contra a frente da praia e um fator de exposição (`exposicao`) definido à mão, ainda não calibrado com observações.
 - O tempo também vem de poucas células para a ilha toda, então praias vizinhas costumam ter o mesmo tempo. O que mais as diferencia é onda, vento, qualidade da água e atrações.
 - Só há um restaurante no norte da ilha (Rocca, em Jurerê), o que baixa a nota de atrações de lá.
 - Não há trânsito em tempo real. A TomTom cobre o Brasil, mas os [termos dela](https://docs.tomtom.com/legal/terms-and-conditions) (cláusula 11.4) proíbem guardar resultados para mostrar a vários visitantes. Para o trânsito do momento, use a rota no Waze ou Google Maps.

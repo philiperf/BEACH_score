@@ -148,11 +148,11 @@
     h("span", {}, h("i", { style: { background: corNota(c.nota).background } }), `${c.nome.split(" ")[0]} `, h("b", {}, num(c.nota, 1)))));
   const ACESSO = { trilha: "por trilha", barco: "de barco" };
 
-  function medidas(v) {
+  function medidas(v, praia) {
     return [
       typeof v.sensacao === "number" && `sensação ${num(v.sensacao)}°`,
       typeof v.agua === "number" && `água ${num(v.agua)}°`,
-      typeof v.onda === "number" && `ondas ${altura(v.onda)}`,
+      typeof v.onda === "number" && `ondas ${altura(v.onda)}${praia && ["mexida", "picada"].includes(BS.ventoNaAgua(praia, v)?.agua) ? `, água ${BS.ventoNaAgua(praia, v).agua}` : ""}`,
       typeof v.vento === "number" && `vento ${num(v.vento)} km/h`,
       typeof v.chuvaProb === "number" && `chuva ${num(v.chuvaProb)}%`,
     ].filter(Boolean).join(" · ");
@@ -241,7 +241,7 @@
           h("span", { class: "nome" }, praia.nome, ehFavorita(praia) && h("i", { class: "estrela", role: "img", "aria-label": "favorita" }, "★"),
             h("span", {}, [estado.eu && `a ${textoKm(distancia(praia))}`, praia.regiao, ACESSO[praia.acesso]].filter(Boolean).join(", "))),
           r && partes(r),
-          h("span", { class: "medidas" }, r ? medidas(r.valores) : "Sem dados suficientes"),
+          h("span", { class: "medidas" }, r ? medidas(r.valores, praia) : "Sem dados suficientes"),
           r && r.alertas.length ? [h("br"), h("span", { class: "alerta" }, `⚠ ${r.alertas[0].texto}`)] : null)))));
     $("ver-todas").hidden = lista.length <= TOP_RANKING;
     $("ver-todas").textContent = estado.todas ? "Mostrar só as 10 melhores" : `Ver todas as ${lista.length} praias`;
@@ -265,7 +265,8 @@
 
   // Mapa: criado uma vez; depois só mudam os pinos, o vento e a legenda.
   const CAMADAS = {
-    // rampa: do menor ao maior valor, um matiz só
+    // rampa: do menor ao maior valor, um matiz só. No mar a cor é a força e o número é a altura.
+    mar: { nome: "Ondas", rampa: ["#dbf3ee", "#98d6ca", "#46a596", "#14705f", "#06403a"], valor: (v) => v.forca, texto: (v) => num(v.onda, 1) },
     vento: { nome: "Vento", unidade: "km/h", rampa: ["#e4defa", "#b3a3ee", "#7b62d6", "#4a2ba6", "#2d1570"], valor: (v) => v.vento },
     ar: { nome: "Temperatura do ar", unidade: "°C", rampa: ["#ffe9cf", "#fdc48a", "#f2913f", "#c75c14", "#7f3107"], valor: (v) => v.temp },
     agua: { nome: "Temperatura da água", unidade: "°C", rampa: ["#d9ebfd", "#9dc8f7", "#519ced", "#1b64be", "#0e3d7e"], valor: (v) => v.agua },
@@ -274,6 +275,7 @@
   /** Escala da camada. O vento é fixo; as temperaturas vão do mínimo ao máximo do período todo, para comparar horários. */
   function faixaDe(id) {
     if (id === "vento") return [0, 40];
+    if (id === "mar") return [0, 2];
     const todos = estado.notas.flat().filter(Boolean).map((r) => CAMADAS[id].valor(r.valores)).filter(temNumero);
     if (!todos.length) return [0, 1];
     const min = Math.floor(Math.min(...todos)), max = Math.ceil(Math.max(...todos));
@@ -284,10 +286,7 @@
     const canal = (cor, i) => parseInt(cor.slice(1 + 2 * i, 3 + 2 * i), 16);
     return comTinta([0, 1, 2].map((i) => Math.round(canal(rampa[k], i) + (canal(rampa[k + 1], i) - canal(rampa[k], i)) * (x - k))));
   }
-  const deOnde = (v, praia) => {
-    const a = BS.alinhamento(v.ventoDir, praia.frente);
-    return a > 0.5 ? "vindo do mar" : a < -0.5 ? "vindo da terra" : "de lado para a praia";
-  };
+  const deOnde = (v, praia) => ({ mar: "vindo do mar", terra: "vindo da terra", lado: "de lado para a praia" })[BS.ventoNaAgua(praia, v)?.lado] || "";
 
   let mapa;
   function desenharMapa(lista) {
@@ -302,12 +301,12 @@
     mapa.pinos(lista.map(({ praia, r }, k) => {
       const tamanho = c ? 32 : k < 5 ? 38 : 30;
       const valor = c && r ? c.valor(r.valores) : null;
-      const v = c ? (temNumero(valor) ? { texto: num(valor) + (camada === "vento" ? "" : "°"), estilo: corRampa(c.rampa, (valor - min) / (max - min)) } : null)
+      const v = c ? (temNumero(valor) ? { texto: c.texto ? c.texto(r.valores) : num(valor) + (camada === "vento" ? "" : "°"), estilo: corRampa(c.rampa, (valor - min) / (max - min)) } : null)
         : valorDe(r) && { texto: valorDe(r).texto, estilo: corNota(valorDe(r).cor) };
-      const comSeta = camada === "vento" && v && temNumero(r.valores.ventoDir);
+      const comSeta = (camada === "vento" || camada === "mar") && v && temNumero(r.valores.ventoDir);
       return {
         praia, tamanho, ordem: lista.length - k, aoClicar: () => abrir(praia.id),
-        titulo: `${praia.nome}: ${!v ? "sem dado" : comSeta ? `vento de ${rumo(r.valores.ventoDir)} a ${v.texto} km/h, ${deOnde(r.valores, praia)}` : v.texto}`,
+        titulo: `${praia.nome}: ${!v ? "sem dado" : camada === "mar" ? fraseMar(praia, r.valores) : comSeta ? `vento de ${rumo(r.valores.ventoDir)} a ${v.texto} km/h, ${deOnde(r.valores, praia)}` : v.texto}`,
         el: h("div", { class: `pino${v ? "" : " n-sem"}`, style: Object.assign({ width: `${tamanho}px`, height: `${tamanho}px` }, v && v.estilo) },
           comSeta && h("i", { class: "seta", style: { transform: `rotate(${Math.round(r.valores.ventoDir + 180)}deg)` } }),
           v ? v.texto : "–", h("span", { class: "nome-pino" }, praia.nome)),
@@ -329,6 +328,7 @@
   function resumoCamada(camada, lista, amostras) {
     const c = CAMADAS[camada];
     if (!c) return "Toque em uma praia para ver os detalhes.";
+    if (camada === "mar") return resumoMar(lista);
     const com = lista.filter(({ r }) => r && temNumero(c.valor(r.valores))).sort((a, b) => c.valor(a.r.valores) - c.valor(b.r.valores));
     if (!com.length) return "Sem dados para esta camada.";
     const a = com[0], b = com[com.length - 1], va = num(c.valor(a.r.valores)), vb = num(c.valor(b.r.valores));
@@ -342,9 +342,20 @@
     return `Vento de ${de}, ${va === vb ? va : `de ${va} a ${vb}`} km/h. A seta aponta para onde ele sopra. Mais abrigadas, pela estimativa: ${juntar(abrigadas)}.`;
   }
 
+  /** Compara só praias de mar aberto: nas baías e lagoas a onda é sempre pequena. */
+  function resumoMar(lista) {
+    const com = lista.filter(({ praia, r }) => r && !praia.baia && !praia.lagoa && temNumero(r.valores.forca)).sort((a, b) => a.r.valores.forca - b.r.valores.forca);
+    const ajuda = "O número é a altura em metros, a cor é a força e a seta é o vento.";
+    if (com.length < 2) return ajuda;
+    const nomes = (l) => juntar(l.slice(0, 3).map((x) => x.praia.nome));
+    const mexidas = com.filter(({ praia, r }) => (BS.ventoNaAgua(praia, r.valores)?.deFrente || 0) >= 10)
+      .sort((a, b) => BS.ventoNaAgua(b.praia, b.r.valores).deFrente - BS.ventoNaAgua(a.praia, a.r.valores).deFrente);
+    return `${ajuda} Mais calmas: ${nomes(com)}. Mais fortes: ${nomes([...com].reverse())}.${mexidas.length ? ` Vento de frente deixa a água mexida em ${nomes(mexidas)}.` : " O vento não está mexendo a água de frente em nenhuma."}`;
+  }
+
   function desenharLegenda(c, min, max) {
     const cores = c ? c.rampa.map((cor, i) => `${cor} ${(100 * i) / (c.rampa.length - 1)}%`) : ESCALA.map(([n]) => `${corNota(n).background} ${n * 10}%`);
-    const marcas = c ? [0, 0.5, 1].map((f) => [f * 100, `${num(min + (max - min) * f, ((max - min) * f) % 1 ? 1 : 0)}${f === 1 ? ` ${c.unidade}${c === CAMADAS.vento ? " ou mais" : ""}` : ""}`])
+    const marcas = c === CAMADAS.mar ? [[15, "Fraca"], [40, "Moderada"], [65, "Forte"], [90, "Muito forte"]] : c ? [0, 0.5, 1].map((f) => [f * 100, `${num(min + (max - min) * f, ((max - min) * f) % 1 ? 1 : 0)}${f === 1 ? ` ${c.unidade}${c === CAMADAS.vento ? " ou mais" : ""}` : ""}`])
       : [[15, "Evite"], [40, "Fraca"], [57.5, "Regular"], [72.5, "Boa"], [90, "Excelente"]];
     $("legenda").replaceChildren(
       h("div", { class: "barra", style: { background: `linear-gradient(to right, ${cores.join(", ")})` } }),
@@ -371,7 +382,7 @@
     const perto = BS.entorno(praia).perto.length;
     const dir = (g) => (typeof g === "number" ? ` de ${rumo(g)}` : "");
     return {
-      ondas: [altura(v.onda), praia.baia || praia.lagoa ? `${praia.lagoa ? "Lagoa" : "Baía"}: onda formada só pelo vento local` : `Em alto-mar: ${med(v.ondaMar, 1, " m")}${dir(v.ondaDir)}, período ${med(v.ondaPeriodo, 0, " s")}`],
+      ondas: [altura(v.onda), praia.baia || praia.lagoa ? `${praia.lagoa ? "Lagoa" : "Baía"}: onda formada só pelo vento local` : `${BS.nivelMar(v.forca)?.nome || "Sem dado"}, pela altura, período e vento de frente`],
       sensacao: [med(v.sensacao, 0, " °C"), `Ar a ${med(v.temp, 0, " °C")}, umidade ${med(v.umidade, 0, "%")}`],
       chuva: [med(v.chuvaProb, 0, "%"), `Até ${med(v.chuvaMm, 1, " mm")} por hora`],
       vento: [med(v.vento, 0, " km/h"), `Vem${dir(v.ventoDir)}, rajadas de ${med(v.rajada, 0, " km/h")}`],
@@ -390,6 +401,74 @@
       chegada: [praia.acesso === "facil" ? "de carro até perto" : ACESSO[praia.acesso], null],
       uv: [med(v.uv, 0, ""), v.uv >= 8 ? "Muito alto: evite o sol direto" : v.uv >= 3 ? "Use protetor solar" : null],
     };
+  }
+
+  // ---------- como está o mar ----------
+  const fraseMar = (praia, v) => {
+    const n = BS.nivelMar(v.forca), a = BS.ventoNaAgua(praia, v);
+    return `${n ? `${n.nome.toLowerCase()}, ${altura(v.onda)}` : "sem dado de ondas"}${a ? `, água ${a.agua} com vento ${deOnde(v, praia)}` : ""}`;
+  };
+  function efeitoDoVento(praia, v) {
+    const a = BS.ventoNaAgua(praia, v);
+    if (!a) return "";
+    const semOnda = !(v.forca >= 0.3);
+    if (v.vento < 10) return "Vento fraco: quase não mexe a água.";
+    const fechada = praia.baia || praia.lagoa;
+    if (a.lado === "mar") return fechada || semOnda ? "O vento bate de frente e deixa a água mexida, com ondinhas curtas." : "O vento bate de frente: a água fica mexida e a onda quebra mais longe da areia, espalhada e com espuma.";
+    if (a.lado === "terra") return `O vento sopra da terra: alisa a água${fechada || semOnda ? "" : " e a onda quebra mais perto da areia"}${v.vento >= 20 ? ", mas leva boia e prancha para longe" : ""}.`;
+    return "O vento passa de lado: pode arrastar quem está na água ao longo da praia.";
+  }
+  function svg(tag, props, ...filhos) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+    el.append(...filhos.filter(Boolean));
+    return el;
+  }
+  /** A praia vista de cima, com o norte para cima: areia, mar, e de onde chegam a ondulação e o vento. */
+  function desenhoMar(praia, v) {
+    const comOndulacao = !praia.baia && !praia.lagoa && temNumero(v.swellDir ?? v.ondaDir);
+    // Os dois lado a lado (dx) para não se cobrirem quando vêm da mesma direção.
+    const flecha = (classe, de, dx) => svg("path", { class: `m-seta ${classe}`, transform: `rotate(${Math.round(de)} 80 80) translate(${dx} 0)`, d: "M80 17V45M72 37l8 9 8-9" });
+    const texto = `${praia.nome} vista de cima, de frente para ${rumo(praia.frente)}.${comOndulacao ? ` Ondulação vem de ${rumo(v.swellDir ?? v.ondaDir)}.` : ""}${temNumero(v.ventoDir) ? ` Vento vem de ${rumo(v.ventoDir)}, ${deOnde(v, praia)}.` : ""}`;
+    return svg("svg", { class: "desenho-mar", viewBox: "0 0 160 160", role: "img", "aria-label": texto },
+      svg("g", { transform: `rotate(${praia.frente} 80 80)` },
+        svg("circle", { class: "m-mar", cx: 80, cy: 80, r: 66 }),
+        svg("path", { class: "m-terra", d: "M14 80a66 66 0 0 0 132 0z" }),
+        svg("path", { class: "m-areia", d: "M14 80H146" })),
+      comOndulacao && flecha("m-onda", v.swellDir ?? v.ondaDir, -11),
+      temNumero(v.ventoDir) && flecha("m-vento", v.ventoDir, 11),
+      Object.assign(svg("text", { x: 80, y: 9, "text-anchor": "middle" }), { textContent: "N" }));
+  }
+  function secaoMar(praia, v, i) {
+    const n = BS.nivelMar(v.forca), a = BS.ventoNaAgua(praia, v);
+    if (!n) return h("section", {}, h("h2", {}, "Como está o mar"), h("p", {}, "Sem previsão de ondas para este horário."));
+    const fechada = praia.baia || praia.lagoa;
+    const de = (g) => (temNumero(g) ? `, de ${rumo(g)}` : "");
+    const marca = (classe) => h("i", { class: `m-marca ${classe}`, "aria-hidden": "true" });
+    const item = (nome, valor, nota, classe) => h("li", {}, h("span", {}, classe && marca(classe), nome, nota && h("small", {}, nota)), h("b", {}, valor));
+    const dia = chaveDia(estado.intervalos[estado.sel].inicio);
+    const horas = estado.intervalos.map((s, k) => ({ s, k, x: estado.notas[i][k] })).filter(({ s, x }) => x && chaveDia(s.inicio) === dia && temNumero(x.valores.forca));
+    return h("section", {},
+      h("h2", {}, "Como está o mar"),
+      h("div", { class: "mar" },
+        desenhoMar(praia, v),
+        h("div", {},
+          h("p", {}, h("b", {}, `${n.nome}${a ? `, água ${a.agua}` : ""}. `), efeitoDoVento(praia, v)))),
+      h("ul", { class: "mar-partes" },
+        item("Altura na praia", altura(v.onda), "Estimativa; pode variar ao longo da areia"),
+        !fechada && item("Ondulação", `${altura(v.ondulacao)}`, `Vem de longe${de(v.swellDir ?? v.ondaDir)}, período de ${med(v.periodo, 0, " s")}. No alto-mar: ${med(v.ondaMar, 1, " m")} no total`, "m-onda"),
+        item("Onda do vento", altura(v.ondaVento), "Curta e irregular, formada perto daqui"),
+        temNumero(v.vento) && item("Vento", med(v.vento, 0, " km/h"), `${rumo(v.ventoDir)[0].toUpperCase()}${rumo(v.ventoDir).slice(1)}, ${deOnde(v, praia)}`, "m-vento")),
+      horas.length > 1 && h("details", {},
+        h("summary", {}, `Mar hora a hora: ${nomeDia(estado.intervalos[estado.sel].inicio).toLowerCase()}`),
+        h("table", { class: "fatores hora-a-hora" },
+          h("thead", {}, h("tr", {}, ["Hora", "Onda", "Água", "Vento"].map((x) => h("th", { scope: "col" }, x)))),
+          h("tbody", {}, horas.map(({ s, k, x }) => {
+            const w = BS.ventoNaAgua(praia, x.valores);
+            return h("tr", { class: k === estado.sel ? "atual" : "" }, h("th", { scope: "row" }, rotuloHora(s)), h("td", {}, altura(x.valores.onda), h("small", {}, BS.nivelMar(x.valores.forca).nome.replace("Onda ", "").replace("Quase", "quase"))),
+              h("td", {}, w ? w.agua : "–"),
+              h("td", {}, med(x.valores.vento, 0, " km/h"), w && h("small", {}, `${rumo(x.valores.ventoDir)}, ${{ mar: "do mar", terra: "da terra", lado: "de lado" }[w.lado]}`)));
+          })))));
   }
 
   function secaoAgua(praia) {
@@ -413,7 +492,7 @@
   function barraCompartilhar(praia, r, s) {
     const link = linkDe(praia, s), perfil = estado.pref.perfil;
     const quando = s.agora ? "agora" : `${F_DIA.format(s.inicio * 1000)}, ${rotuloHora(s)}`;
-    const texto = `${praia.nome}: nota ${textoNota(r)} (${BS.nivel(r.nota).nome.toLowerCase()})${perfil === "geral" ? "" : ` para ${BS.PERFIS[perfil].nome.toLowerCase()}`} ${quando}.\n${medidas(r.valores)}`;
+    const texto = `${praia.nome}: nota ${textoNota(r)} (${BS.nivel(r.nota).nome.toLowerCase()})${perfil === "geral" ? "" : ` para ${BS.PERFIS[perfil].nome.toLowerCase()}`} ${quando}.\n${medidas(r.valores, praia)}`;
     const status = h("span", { class: "apoio", role: "status" });
     const copiar = async () => {
       let ok = true;
@@ -476,9 +555,13 @@
       const f = r && r.fatores.find((x) => x.id === id);
       return { texto: r ? linhas[id][0] : "–", vale: f && f.sub !== null ? f.sub : null };
     }) });
+    const doMar = (nome, f) => ({ nome, folga: 0, celulas: lados.map(({ praia, r }) => ({ texto: (r && f(praia, r.valores)) || "–", vale: null })) });
     const linhas = [
       nota("Nota final", (r) => r.nota), ...Object.entries(BS.CATEGORIAS).map(([id, nome]) => nota(nome, (r) => r.categorias[id].nota)),
-      ...["ondas", "vento", "agua", "limpeza", "areia", "lotacao", "transito", "vagas", "restaurantes"].map(fator),
+      fator("ondas"),
+      doMar("Força da onda", (p, v) => BS.nivelMar(v.forca)?.nome.toLowerCase()),
+      doMar("Água com o vento", (p, v) => BS.ventoNaAgua(p, v) && `${BS.ventoNaAgua(p, v).agua}, ${deOnde(v, p)}`),
+      ...["vento", "agua", "limpeza", "areia", "lotacao", "transito", "vagas", "restaurantes"].map(fator),
       { nome: "Melhor horário", folga: 0, celulas: lados.map(({ praia, melhor }) => {
         const x = estado.notas[BS.PRAIAS.indexOf(praia)][melhor];
         return { texto: x ? `${rotuloCompleto(estado.intervalos[melhor])} (${textoNota(x)})` : "–", vale: null };
@@ -551,7 +634,7 @@
     const semSol = !paradas.some((p) => p.tipo === "sol") && BS.sol(-27.6, -48.5, Number(f.dia.value) + 43200).poe <= Number(f.dia.value) + Number(f.ate.value) * 3600;
     const h2 = (t) => horario(t).replace("h00", "h");
     const linha = {
-      praia: (p) => [selo("span", "n", { texto: num(p.r.nota, 1), cor: p.r.nota }), h("span", {}, h("b", {}, p.praia.nome), h("small", {}, `${medidas(p.r.valores)}${p.r.alertas.length ? `. ⚠ ${p.r.alertas[0].texto}` : ""}`))],
+      praia: (p) => [selo("span", "n", { texto: num(p.r.nota, 1), cor: p.r.nota }), h("span", {}, h("b", {}, p.praia.nome), h("small", {}, `${medidas(p.r.valores, p.praia)}${p.r.alertas.length ? `. ⚠ ${p.r.alertas[0].texto}` : ""}`))],
       almoco: (p) => [h("span", { class: "n", role: "img", "aria-label": "Almoço" }, "🍽"), h("span", {}, h("b", {}, h("a", { href: mapaDe(p.rest), target: "_blank", rel: "noopener" }, p.rest.nome)), h("small", {}, [`Almoço. ${p.rest.tipo}`, p.rest.bairro, p.rest.preco].filter(Boolean).join(" · ")))],
       sol: (p) => [h("span", { class: "n", role: "img", "aria-label": "Pôr do sol" }, "🌅"), h("span", {}, h("b", {}, `Pôr do sol: ${p.praia.nome}`), h("small", {}, `Às ${horario(p.poe)}. ${num(p.nuvens)}% de nuvens`))],
     };
@@ -691,6 +774,7 @@
             h("span", {}, novoDia ? F_DIA_CURTO.format(it.inicio * 1000).replace(".", "") : hora(it.inicio)));
         }))),
       h("p", {}, `Sol: nasce às ${horario(sol.nasce)} e se põe às ${horario(sol.poe)}${olhaSol >= 0.6 ? ", sobre a água, de frente para a praia" : olhaSol < -0.3 ? ", atrás da praia" : ""}.`),
+      r ? secaoMar(praia, r.valores, i) : "",
       r ? secaoAcesso(praia, r) : "",
       secaoAtracoes(praia),
       r ? secaoFatores(r, linhas) : "",
@@ -718,7 +802,7 @@
     if (td) {
       const i = BS.PRAIAS.findIndex((p) => p.id === td.dataset.p);
       const r = estado.notas[i][td.dataset.s];
-      dica.replaceChildren(h("b", {}, textoDe(r)), ` ${BS.PRAIAS[i].nome}`, h("br"), rotuloCompleto(estado.intervalos[td.dataset.s]), h("br"), ...(r ? [partes(r), medidas(r.valores)] : []));
+      dica.replaceChildren(h("b", {}, textoDe(r)), ` ${BS.PRAIAS[i].nome}`, h("br"), rotuloCompleto(estado.intervalos[td.dataset.s]), h("br"), ...(r ? [partes(r), medidas(r.valores, BS.PRAIAS[i])] : []));
     } else {
       const [n, quando] = col.dataset.dica.split("|");
       dica.replaceChildren(h("b", {}, n), ` ${quando}`);
@@ -748,8 +832,9 @@
         ])))),
       h("p", {}, "Alguns riscos limitam a nota, por melhor que esteja o resto: trovoada (máximo 1,5), chuva forte ou rajadas acima de 60 km/h (3), mar agitado para o perfil ou água imprópria em todos os pontos (4), baía ou lagoa sem análise da água (6,5), chuva moderada ou mais de 20 mm de chuva nas 24 h anteriores (5)."),
       h("ul", {},
-        h("li", {}, "Ondas: a previsão é de alto-mar. A altura em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por quão aberta ela é."),
-        h("li", {}, "Vento: para banho ele conta no clima, pelo conforto na areia, e pesa mais quando vem do mar. A agitação que ele causa na água já está em “ondas”. No surf ele conta no mar, e o vento de terra melhora a nota."),
+        h("li", {}, "Ondas: a previsão é de alto-mar. A onda de cada praia soma a ondulação, que vem de longe, e a onda formada pelo vento. As duas dependem da direção para a qual a praia olha e de quão aberta ela é."),
+        h("li", {}, "Força da onda: altura corrigida pelo período e pelo vento. Vento do mar soma até 25%, porque a onda quebra mais longe e espalhada. É uma escolha baseada em estudo de laboratório, ainda não conferida com medições na ilha."),
+        h("li", {}, "Vento: para banho ele conta no clima, pelo conforto na areia, e pesa mais quando vem do mar. A agitação que ele causa na água entra em “ondas”: praia de frente para o vento fica mais agitada. No surf ele conta no mar, e o vento de terra melhora a nota."),
         h("li", {}, "Areia: largura da faixa e tipo de fundo, por avaliação editorial. É o que separa uma baía calma, mas de lodo, de uma boa praia de banho."),
         h("li", {}, "Maré: a cheia deixa menos areia, por isso baixa um pouco a nota, e mais nas praias estreitas. É uma previsão de modelo, não serve para navegação."),
         h("li", {}, "Atrações: restaurantes de uma lista escolhida a dedo, passeios e estrutura. Não muda com o tempo. Foco e estrutura de cada praia são uma avaliação editorial."),
