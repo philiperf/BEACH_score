@@ -401,7 +401,7 @@ test("vento: a praia exposta fica mais agitada que a abrigada, e inverte quando 
   for (const [id, frente, costas] of [["ingleses", nordeste, sul], ["jurere", nordeste, sul], ["pantano-do-sul", sul, nordeste]]) {
     assert.ok(v(id, frente).forca > 1.2 * v(id, costas).forca, id);
     assert.equal(BS.ventoNaAgua(praia(id), v(id, frente)).lado, "mar");
-    assert.equal(BS.ventoNaAgua(praia(id), v(id, costas)).agua, "lisa");
+    assert.equal(BS.ventoNaAgua(praia(id), v(id, costas)).superficie, "lisa");
   }
   // A ondulação não depende do vento.
   assert.equal(v("ingleses", nordeste).ondulacao, v("ingleses", sul).ondulacao);
@@ -415,7 +415,7 @@ test("onda: as partes somam em energia e cobrem a onda total do modelo", () => {
 });
 
 test("vento da terra forte avisa sobre boia sem mudar a nota; no surf não avisa", () => {
-  const boia = (r) => r.alertas.some((a) => a.texto.includes("boia"));
+  const boia = (r) => r.alertas.some((a) => a.texto.includes("boias"));
   const terral = { vento: 24, rajada: 30, ventoDir: 170 };
   assert.ok(boia(nota("jurere", terral)));
   assert.ok(!boia(nota("jurere", { ...terral, ventoDir: 350 })) && !boia(nota("jurere", terral, "surf")));
@@ -426,4 +426,11 @@ test("previsão antiga, sem ondulação separada, ainda funciona", () => {
   const v = BS.horaNaPraia(praia("mole"), { ...HORA_BOA, swell: null, vaga: null });
   assert.ok(v.forca > 0.4 && BS.nivelMar(v.forca).nome);
   assert.equal(BS.nivelMar(null), null);
+});
+
+test("superfície do mar: cada faixa de vento e cada lado", () => {
+  const s = (vento, ventoDir) => BS.ventoNaAgua(praia("mole"), { vento, ventoDir }).superficie; // olha para 120°
+  assert.deepEqual([9, 15, 20].map((v) => s(v, 120)), ["lisa", "agitada", "muito agitada"]);
+  assert.deepEqual([9, 15, 20].map((v) => s(v, 210)), ["lisa", "levemente agitada", "agitada"]);
+  assert.deepEqual([9, 15, 30].map((v) => s(v, 300)), ["lisa", "lisa", "lisa"]);
 });

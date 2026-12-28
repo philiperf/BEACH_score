@@ -57,7 +57,7 @@ Se o arquivo da previsão tiver mais de 20 h, o navegador consulta a Open-Meteo 
 1. Cada fator recebe uma subnota de 0 a 100 por uma curva.
 2. Os fatores formam quatro notas: **clima**, **mar e areia**, **atrações** e **acesso e lotação**. Em clima e mar, a nota é 70% a média ponderada e 30% o pior fator importante.
 3. A **nota final** é a média ponderada das quatro, mas nunca passa de 1,5 ponto acima da pior entre clima e mar.
-4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; mar agitado ou água toda imprópria 4; baía ou lagoa sem coleta do IMA 6,5; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
+4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; ondas fortes demais para o perfil ou água toda imprópria 4; baía ou lagoa sem coleta do IMA 6,5; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
 
 | Categoria | Banho e areia | Família | Surf | Fatores |
 |---|---|---|---|---|

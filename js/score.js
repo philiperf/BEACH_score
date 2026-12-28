@@ -18,12 +18,12 @@
   // Extensão típica de água (m) para o vento formar onda nas baías e nas lagoas.
   const PISTA_BAIA_M = 8000;
   const PISTA_LAGOA_M = 2000;
-  const VENTO_MEXE = 10; // km/h vindos do mar a partir dos quais a água fica mexida
-  const VENTO_LEVA = 20; // km/h vindos da terra que arrastam boia e prancha
+  const VENTO_AGITA = 10; // km/h a partir dos quais o vento muda a superfície da água
+  const VENTO_FORTE = 20; // km/h a partir dos quais o efeito fica evidente
   // Força = altura corrigida por período e vento (m). O último nível não tem fim.
   const NIVEIS_MAR = [
-    { ate: 0.3, nome: "Quase sem onda" }, { ate: 0.6, nome: "Onda fraca" }, { ate: 1, nome: "Onda moderada" },
-    { ate: 1.6, nome: "Onda forte" }, { ate: Infinity, nome: "Onda muito forte" },
+    { ate: 0.3, nome: "Quase sem ondas" }, { ate: 0.6, nome: "Ondas fracas" }, { ate: 1, nome: "Ondas moderadas" },
+    { ate: 1.6, nome: "Ondas fortes" }, { ate: Infinity, nome: "Ondas muito fortes" },
   ];
   const QUEDA_PRESSAO = -3; // hPa em 3 h: sinal de frente chegando
 
@@ -173,16 +173,18 @@
    * Vento do mar quase não aumenta a onda, mas a faz quebrar mais longe e espalhada: a faixa de arrebentação chega
    * a dobrar em laboratório (Douglass, 1990). Os 25% são uma escolha, não uma medição. Vento da terra não reduz.
    */
-  const agitacaoDoVento = (deFrente) => 1 + 0.25 * limitar((deFrente - VENTO_MEXE) / 25, 0, 1);
+  const agitacaoDoVento = (deFrente) => 1 + 0.25 * limitar((deFrente - VENTO_AGITA) / 25, 0, 1);
 
   /** Lado do vento em relação à praia. deFrente em km/h: positivo vem do mar, negativo vem da terra. */
   function ventoNaAgua(praia, v) {
     if (!ok(v.vento) || !ok(v.ventoDir)) return null;
     const a = alinhamento(v.ventoDir, praia.frente);
-    const deFrente = v.vento * a;
+    const lado = a > 0.5 ? "mar" : a < -0.5 ? "terra" : "lado";
+    const forte = v.vento >= VENTO_FORTE;
     return {
-      lado: a > 0.5 ? "mar" : a < -0.5 ? "terra" : "lado", deFrente,
-      agua: deFrente >= 20 ? "picada" : deFrente >= VENTO_MEXE ? "mexida" : a < -0.5 && v.vento >= VENTO_MEXE ? "lisa" : v.vento >= 20 ? "mexida" : "pouco mexida",
+      lado, deFrente: v.vento * a, fraco: v.vento < VENTO_AGITA, forte,
+      superficie: v.vento < VENTO_AGITA || lado === "terra" ? "lisa"
+        : lado === "mar" ? (forte ? "muito agitada" : "agitada") : forte ? "agitada" : "levemente agitada",
     };
   }
   const nivelMar = (forca) => (ok(forca) ? NIVEIS_MAR.find((n) => forca < n.ate) : null);
@@ -291,10 +293,10 @@
     if (v.codigo >= 95) t.push({ cat: "clima", teto: 1.5, texto: "Risco de trovoada: saia da água e da areia" });
     if (v.chuvaMm >= 4) t.push({ cat: "clima", teto: 3, texto: "Chuva forte prevista" });
     else if (v.chuvaMm >= 1) t.push({ cat: "clima", teto: 5, texto: "Chuva prevista" });
-    if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Mar agitado para este perfil" });
+    if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Ondas fortes demais para este perfil" });
     const agua = ventoNaAgua(praia, v);
-    if (!perfil.ventoTerral && agua && agua.lado === "terra" && v.vento >= VENTO_LEVA) {
-      t.push({ cat: "mar", teto: 10, texto: "Vento da terra: leva boia e prancha para longe da areia" }); // só avisa
+    if (!perfil.ventoTerral && agua && agua.lado === "terra" && agua.forte) {
+      t.push({ cat: "mar", teto: 10, texto: "Vento da terra: boias e pranchas podem ser levadas para longe da costa" }); // só avisa
     }
     if (v.rajada >= 60) t.push({ cat: perfil.pesos.clima.vento ? "clima" : "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
     if (v.chuva24 >= 20) t.push({ cat: "mar", teto: 5, texto: `${Math.round(v.chuva24)} mm de chuva nas 24 h anteriores: evite entrar no mar` });

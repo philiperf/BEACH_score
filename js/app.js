@@ -152,7 +152,7 @@
     return [
       typeof v.sensacao === "number" && `sensação ${num(v.sensacao)}°`,
       typeof v.agua === "number" && `água ${num(v.agua)}°`,
-      typeof v.onda === "number" && `ondas ${altura(v.onda)}${praia && ["mexida", "picada"].includes(BS.ventoNaAgua(praia, v)?.agua) ? `, água ${BS.ventoNaAgua(praia, v).agua}` : ""}`,
+      typeof v.onda === "number" && `ondas ${altura(v.onda)}${praia && /^(muito )?agitada/.test(BS.ventoNaAgua(praia, v)?.superficie) ? `, superfície ${BS.ventoNaAgua(praia, v).superficie}` : ""}`,
       typeof v.vento === "number" && `vento ${num(v.vento)} km/h`,
       typeof v.chuvaProb === "number" && `chuva ${num(v.chuvaProb)}%`,
     ].filter(Boolean).join(" · ");
@@ -348,9 +348,9 @@
     const ajuda = "O número é a altura em metros, a cor é a força e a seta é o vento.";
     if (com.length < 2) return ajuda;
     const nomes = (l) => juntar(l.slice(0, 3).map((x) => x.praia.nome));
-    const mexidas = com.filter(({ praia, r }) => (BS.ventoNaAgua(praia, r.valores)?.deFrente || 0) >= 10)
+    const agitadas = com.filter(({ praia, r }) => /^(muito )?agitada/.test(BS.ventoNaAgua(praia, r.valores)?.superficie))
       .sort((a, b) => BS.ventoNaAgua(b.praia, b.r.valores).deFrente - BS.ventoNaAgua(a.praia, a.r.valores).deFrente);
-    return `${ajuda} Mais calmas: ${nomes(com)}. Mais fortes: ${nomes([...com].reverse())}.${mexidas.length ? ` Vento de frente deixa a água mexida em ${nomes(mexidas)}.` : " O vento não está mexendo a água de frente em nenhuma."}`;
+    return `${ajuda} Mais calmas: ${nomes(com)}. Mais fortes: ${nomes([...com].reverse())}.${agitadas.length ? ` Superfície mais agitada pelo vento: ${nomes(agitadas)}.` : " O vento quase não agita a superfície neste horário."}`;
   }
 
   function desenharLegenda(c, min, max) {
@@ -406,17 +406,23 @@
   // ---------- como está o mar ----------
   const fraseMar = (praia, v) => {
     const n = BS.nivelMar(v.forca), a = BS.ventoNaAgua(praia, v);
-    return `${n ? `${n.nome.toLowerCase()}, ${altura(v.onda)}` : "sem dado de ondas"}${a ? `, água ${a.agua} com vento ${deOnde(v, praia)}` : ""}`;
+    return `${n ? `${n.nome.toLowerCase()}, ${altura(v.onda)}` : "sem dado de ondas"}${a ? `, superfície ${a.superficie} com vento ${deOnde(v, praia)}` : ""}`;
   };
   function efeitoDoVento(praia, v) {
     const a = BS.ventoNaAgua(praia, v);
     if (!a) return "";
-    const semOnda = !(v.forca >= 0.3);
-    if (v.vento < 10) return "Vento fraco: quase não mexe a água.";
-    const fechada = praia.baia || praia.lagoa;
-    if (a.lado === "mar") return fechada || semOnda ? "O vento bate de frente e deixa a água mexida, com ondinhas curtas." : "O vento bate de frente: a água fica mexida e a onda quebra mais longe da areia, espalhada e com espuma.";
-    if (a.lado === "terra") return `O vento sopra da terra: alisa a água${fechada || semOnda ? "" : " e a onda quebra mais perto da areia"}${v.vento >= 20 ? ", mas leva boia e prancha para longe" : ""}.`;
-    return "O vento passa de lado: pode arrastar quem está na água ao longo da praia.";
+    if (a.fraco) return "Vento fraco, com pouca influência no mar.";
+    const semOndas = praia.baia || praia.lagoa || !(v.forca >= 0.3);
+    if (a.lado === "mar") {
+      return semOndas ? "O vento vem do mar e forma ondas curtas e baixas."
+        : a.forte ? "O vento vem do mar e deixa as ondas irregulares, com espuma e quebrando mais longe da areia."
+          : "O vento vem do mar. As ondas tendem a quebrar mais longe da areia.";
+    }
+    if (a.lado === "terra") {
+      return (semOndas ? "O vento sopra da terra e mantém a superfície lisa." : "O vento sopra da terra. As ondas tendem a quebrar mais perto da areia.")
+        + (a.forte ? " Atenção: boias e pranchas podem ser levadas para longe da costa." : "");
+    }
+    return a.forte ? "O vento sopra ao longo da praia e pode arrastar banhistas para o lado." : "O vento sopra ao longo da praia, com efeito moderado no mar.";
   }
   function svg(tag, props, ...filhos) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -453,7 +459,7 @@
       h("div", { class: "mar" },
         desenhoMar(praia, v),
         h("div", {},
-          h("p", {}, h("b", {}, `${n.nome}${a ? `, água ${a.agua}` : ""}. `), efeitoDoVento(praia, v)))),
+          h("p", {}, h("b", {}, `${n.nome}${a ? ` e superfície ${a.superficie}` : ""}. `), efeitoDoVento(praia, v)))),
       h("ul", { class: "mar-partes" },
         item("Altura na praia", altura(v.onda), "Estimativa; pode variar ao longo da areia"),
         !fechada && item("Ondulação", `${altura(v.ondulacao)}`, `Vem de longe${de(v.swellDir ?? v.ondaDir)}, período de ${med(v.periodo, 0, " s")}. No alto-mar: ${med(v.ondaMar, 1, " m")} no total`, "m-onda"),
@@ -462,11 +468,11 @@
       horas.length > 1 && h("details", {},
         h("summary", {}, `Mar hora a hora: ${nomeDia(estado.intervalos[estado.sel].inicio).toLowerCase()}`),
         h("table", { class: "fatores hora-a-hora" },
-          h("thead", {}, h("tr", {}, ["Hora", "Onda", "Água", "Vento"].map((x) => h("th", { scope: "col" }, x)))),
+          h("thead", {}, h("tr", {}, ["Hora", "Ondas", "Superfície", "Vento"].map((x) => h("th", { scope: "col" }, x)))),
           h("tbody", {}, horas.map(({ s, k, x }) => {
             const w = BS.ventoNaAgua(praia, x.valores);
-            return h("tr", { class: k === estado.sel ? "atual" : "" }, h("th", { scope: "row" }, rotuloHora(s)), h("td", {}, altura(x.valores.onda), h("small", {}, BS.nivelMar(x.valores.forca).nome.replace("Onda ", "").replace("Quase", "quase"))),
-              h("td", {}, w ? w.agua : "–"),
+            return h("tr", { class: k === estado.sel ? "atual" : "" }, h("th", { scope: "row" }, rotuloHora(s)), h("td", {}, altura(x.valores.onda), h("small", {}, BS.nivelMar(x.valores.forca).nome.replace("Ondas ", "").toLowerCase())),
+              h("td", {}, w ? w.superficie : "–"),
               h("td", {}, med(x.valores.vento, 0, " km/h"), w && h("small", {}, `${rumo(x.valores.ventoDir)}, ${{ mar: "do mar", terra: "da terra", lado: "de lado" }[w.lado]}`)));
           })))));
   }
@@ -559,8 +565,8 @@
     const linhas = [
       nota("Nota final", (r) => r.nota), ...Object.entries(BS.CATEGORIAS).map(([id, nome]) => nota(nome, (r) => r.categorias[id].nota)),
       fator("ondas"),
-      doMar("Força da onda", (p, v) => BS.nivelMar(v.forca)?.nome.toLowerCase()),
-      doMar("Água com o vento", (p, v) => BS.ventoNaAgua(p, v) && `${BS.ventoNaAgua(p, v).agua}, ${deOnde(v, p)}`),
+      doMar("Força das ondas", (p, v) => BS.nivelMar(v.forca)?.nome.replace("Ondas ", "").toLowerCase()),
+      doMar("Superfície do mar", (p, v) => BS.ventoNaAgua(p, v)?.superficie),
       ...["vento", "agua", "limpeza", "areia", "lotacao", "transito", "vagas", "restaurantes"].map(fator),
       { nome: "Melhor horário", folga: 0, celulas: lados.map(({ praia, melhor }) => {
         const x = estado.notas[BS.PRAIAS.indexOf(praia)][melhor];
@@ -830,7 +836,7 @@
           linha(nome, perfis.map((p) => p.categorias[cat]), true),
           ...[...new Set(perfis.flatMap((p) => Object.keys(p.pesos[cat])))].map((f) => linha(BS.FATORES[f], perfis.map((p) => p.pesos[cat][f] ?? null))),
         ])))),
-      h("p", {}, "Alguns riscos limitam a nota, por melhor que esteja o resto: trovoada (máximo 1,5), chuva forte ou rajadas acima de 60 km/h (3), mar agitado para o perfil ou água imprópria em todos os pontos (4), baía ou lagoa sem análise da água (6,5), chuva moderada ou mais de 20 mm de chuva nas 24 h anteriores (5)."),
+      h("p", {}, "Alguns riscos limitam a nota, por melhor que esteja o resto: trovoada (máximo 1,5), chuva forte ou rajadas acima de 60 km/h (3), ondas fortes demais para o perfil ou água imprópria em todos os pontos (4), baía ou lagoa sem análise da água (6,5), chuva moderada ou mais de 20 mm de chuva nas 24 h anteriores (5)."),
       h("ul", {},
         h("li", {}, "Ondas: a previsão é de alto-mar. A onda de cada praia soma a ondulação, que vem de longe, e a onda formada pelo vento. As duas dependem da direção para a qual a praia olha e de quão aberta ela é."),
         h("li", {}, "Força da onda: altura corrigida pelo período e pelo vento. Vento do mar soma até 25%, porque a onda quebra mais longe e espalhada. É uma escolha baseada em estudo de laboratório, ainda não conferida com medições na ilha."),
