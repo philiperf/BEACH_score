@@ -90,7 +90,7 @@ Restaurantes contam pela proximidade (valem metade a cada 2,5 km, até 8 km). A 
 - O modelo de ondas tem células de vários quilômetros. A onda em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por um fator de exposição (`exposicao`) definido à mão, ainda não calibrado com observações.
 - O tempo também vem de poucas células para a ilha toda, então praias vizinhas costumam ter o mesmo tempo. O que mais as diferencia é onda, vento, qualidade da água e atrações.
 - Só há um restaurante no norte da ilha (Rocca, em Jurerê), o que baixa a nota de atrações de lá.
-- Trânsito em tempo real exigiria uma chave paga ou com cota (Google Routes, TomTom); a TomTom cobre o Brasil. A chave ficaria em um segredo da Action, nunca na página.
+- Não há trânsito em tempo real. A TomTom cobre o Brasil, mas os [termos dela](https://docs.tomtom.com/legal/terms-and-conditions) (cláusula 11.4) proíbem guardar resultados para mostrar a vários visitantes. Para o trânsito do momento, use a rota no Waze ou Google Maps.
 - Não há previsão gratuita de pólen para o Brasil.
 - Não há dados de correntes de retorno, águas-vivas, nem medição de lotação ou trânsito. Siga as bandeiras dos guarda-vidas.
 
