@@ -4,7 +4,8 @@
  * focos      para que a praia é mais procurada (chaves de FOCOS)
  * passeios   o que dá para fazer ali ou bem perto
  * estrutura  0 = nenhuma, 1 = pouca, 2 = boa, 3 = completa (quiosques, banheiro, comércio, serviços)
- * Focos e estrutura são avaliação editorial: ajuste conforme a sua experiência.
+ * areia      0 = quase sem faixa ou com lodo, 1 = estreita, 2 = média, 3 = larga (entra na nota de mar e areia)
+ * Focos, estrutura e areia são avaliação editorial: ajuste conforme a sua experiência.
  */
 (function (raiz) {
   const BS = (raiz.BeachScore = raiz.BeachScore || {});
@@ -15,42 +16,47 @@
   };
 
   const E = {
-    "daniela": [["familia", "sossego"], ["Mar raso e calmo"], 1],
-    "forte": [["historia", "familia"], ["Fortaleza de São José da Ponta Grossa"], 1],
-    "jurere-internacional": [["agito", "familia"], ["Beach clubs", "Open Shopping"], 3],
-    "jurere": [["familia"], ["Passeios de barco", "Caminhada até a Praia do Forte"], 3],
-    "canajure": [["sossego", "familia"], [], 1],
-    "canasvieiras": [["familia", "agito"], ["Passeio de escuna", "Comércio e trapiche"], 3],
-    "cachoeira": [["familia", "sossego"], [], 2],
-    "ponta-das-canas": [["sossego", "familia"], ["Vila de pescadores"], 1],
-    "lagoinha": [["familia"], ["Mar calmo entre dois morros"], 2],
-    "brava": [["surf", "agito"], ["Mirante na descida da praia"], 2],
-    "ingleses": [["familia"], ["Dunas com sandboard", "Trilha até o Santinho"], 3],
-    "santinho": [["surf", "natureza", "historia"], ["Inscrições rupestres", "Dunas", "Trilha até os Ingleses"], 2],
-    "mocambique": [["surf", "natureza", "sossego"], ["Parque Estadual do Rio Vermelho", "A praia mais longa da ilha"], 0],
-    "barra-da-lagoa": [["familia", "surf", "gastronomia"], ["Projeto Tamar", "Piscinas naturais", "Escolas de surf"], 3],
-    "galheta": [["natureza", "surf"], ["Trilha com vista para a Mole"], 0],
-    "mole": [["surf", "agito"], ["Voo de parapente", "Trilha até a Galheta"], 2],
-    "joaquina": [["surf"], ["Dunas com sandboard", "Costão de pedras"], 2],
-    "campeche": [["surf", "agito", "gastronomia"], ["Barco para a Ilha do Campeche", "Kitesurf"], 2],
-    "ilha-do-campeche": [["natureza", "historia"], ["Mergulho livre", "Inscrições rupestres", "Trilhas guiadas"], 1],
-    "morro-das-pedras": [["surf", "sossego"], ["Mirante do Morro das Pedras", "Lagoa do Peri"], 1],
-    "armacao": [["familia", "historia"], ["Barco para a Ilha do Campeche", "Ponta das Campanhas", "Igreja de Sant'Ana"], 2],
-    "matadeiro": [["surf", "natureza"], ["Trilha até a Lagoinha do Leste"], 1],
-    "lagoinha-do-leste": [["natureza", "surf"], ["Trilha pela mata", "Mirante do Morro da Coroa", "Lagoa atrás da praia"], 0],
-    "pantano-do-sul": [["gastronomia", "familia"], ["Vila de pescadores", "Trilha até a Lagoinha do Leste"], 2],
-    "acores": [["surf", "sossego"], [], 1],
-    "solidao": [["natureza", "sossego"], ["Cachoeira perto da praia", "Trilha até o Saquinho"], 1],
-    "naufragados": [["natureza", "sossego"], ["Trilha pela mata", "Farol de Naufragados"], 0],
-    "sambaqui": [["gastronomia", "sossego"], ["Pôr do sol na Ponta do Sambaqui"], 1],
-    "santo-antonio": [["gastronomia", "historia"], ["Centro histórico açoriano", "Pôr do sol na baía"], 2],
-    "cacupe": [["sossego"], ["Pôr do sol na baía"], 1],
-    "ribeirao": [["gastronomia", "historia"], ["Freguesia açoriana", "Fazendas de ostras"], 1],
-    "caieira": [["sossego", "natureza"], ["Início da trilha para Naufragados"], 0],
+    "daniela": [["familia", "sossego"], ["Mar raso e calmo"], 1, 2],
+    "forte": [["historia", "familia"], ["Fortaleza de São José da Ponta Grossa"], 1, 2],
+    "jurere-internacional": [["agito", "familia"], ["Beach clubs", "Open Shopping"], 3, 3],
+    "jurere": [["familia"], ["Passeios de barco", "Caminhada até a Praia do Forte"], 3, 2],
+    "canajure": [["sossego", "familia"], [], 1, 1],
+    "canasvieiras": [["familia", "agito"], ["Passeio de escuna", "Comércio e trapiche"], 3, 3],
+    "cachoeira": [["familia", "sossego"], [], 2, 2],
+    "ponta-das-canas": [["sossego", "familia"], ["Vila de pescadores"], 1, 1],
+    "lagoinha": [["familia"], ["Mar calmo entre dois morros"], 2, 2],
+    "brava": [["surf", "agito"], ["Mirante na descida da praia"], 2, 3],
+    "ingleses": [["familia"], ["Dunas com sandboard", "Trilha até o Santinho"], 3, 3],
+    "santinho": [["surf", "natureza", "historia"], ["Inscrições rupestres", "Dunas", "Trilha até os Ingleses"], 2, 3],
+    "mocambique": [["surf", "natureza", "sossego"], ["Parque Estadual do Rio Vermelho", "A praia mais longa da ilha"], 0, 3],
+    "barra-da-lagoa": [["familia", "surf", "gastronomia"], ["Projeto Tamar", "Piscinas naturais", "Escolas de surf"], 3, 3],
+    "galheta": [["natureza", "surf"], ["Trilha com vista para a Mole"], 0, 3],
+    "mole": [["surf", "agito"], ["Voo de parapente", "Trilha até a Galheta"], 2, 3],
+    "joaquina": [["surf"], ["Dunas com sandboard", "Costão de pedras"], 2, 3],
+    "campeche": [["surf", "agito", "gastronomia"], ["Barco para a Ilha do Campeche", "Kitesurf"], 2, 3],
+    "ilha-do-campeche": [["natureza", "historia"], ["Mergulho livre", "Inscrições rupestres", "Trilhas guiadas"], 1, 3],
+    "morro-das-pedras": [["surf", "sossego"], ["Mirante do Morro das Pedras", "Lagoa do Peri"], 1, 1],
+    "armacao": [["familia", "historia"], ["Barco para a Ilha do Campeche", "Ponta das Campanhas", "Igreja de Sant'Ana"], 2, 2],
+    "matadeiro": [["surf", "natureza"], ["Trilha até a Lagoinha do Leste"], 1, 3],
+    "lagoinha-do-leste": [["natureza", "surf"], ["Trilha pela mata", "Mirante do Morro da Coroa", "Lagoa atrás da praia"], 0, 3],
+    "pantano-do-sul": [["gastronomia", "familia"], ["Vila de pescadores", "Trilha até a Lagoinha do Leste"], 2, 2],
+    "acores": [["surf", "sossego"], [], 1, 3],
+    "solidao": [["natureza", "sossego"], ["Cachoeira perto da praia", "Trilha até o Saquinho"], 1, 3],
+    "naufragados": [["natureza", "sossego"], ["Trilha pela mata", "Farol de Naufragados"], 0, 3],
+    "sambaqui": [["gastronomia", "sossego"], ["Pôr do sol na Ponta do Sambaqui"], 1, 1],
+    "santo-antonio": [["gastronomia", "historia"], ["Centro histórico açoriano", "Pôr do sol na baía"], 2, 1],
+    "cacupe": [["sossego"], ["Pôr do sol na baía"], 1, 0],
+    "tapera": [["sossego"], ["Pôr do sol na baía"], 1, 1],
+    "garcia": [["sossego"], ["Vista para a Ilha Maria Francisca"], 0, 0],
+    "ribeirao": [["gastronomia", "historia"], ["Freguesia açoriana", "Fazendas de ostras"], 1, 1],
+    "costeira-do-ribeirao": [["gastronomia", "sossego"], ["Pôr do sol na baía"], 1, 0],
+    "caiacanga": [["sossego", "natureza"], ["Ponta da Caiacanga"], 1, 1],
+    "tapera-do-ribeirao": [["sossego"], ["Pôr do sol na baía"], 0, 1],
+    "caieira": [["sossego", "natureza"], ["Início da trilha para Naufragados"], 0, 1],
   };
   for (const p of BS.PRAIAS) {
-    const [focos, passeios, estrutura] = E[p.id];
-    Object.assign(p, { focos, passeios, estrutura });
+    const [focos, passeios, estrutura, areia] = E[p.id];
+    Object.assign(p, { focos, passeios, estrutura, areia });
   }
 
   // Filtro das atrações com voto. Poucos votos puxam a nota para a média do Google, então

@@ -8,7 +8,7 @@
     data: "2026-12-27",
     dias: 7,
     texto: "Ilha mais vazia que o normal. Norte e Barra da Lagoa mais cheios que o Sul e o Campeche.",
-    regioes: { Norte: 0.85, Leste: 0.75, Sul: 0.55, "Baías": 0.7 },
+    regioes: { Norte: 0.85, Leste: 0.75, Sul: 0.55, Oeste: 0.7 },
     praias: { "barra-da-lagoa": 0.9 },
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

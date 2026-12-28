@@ -55,11 +55,16 @@
     p("acores", "Açores", "Sul", -27.7847, -48.5255, 150, 0.75, "sul", { ima: [93] }),
     p("solidao", "Solidão", "Sul", -27.7949, -48.5347, 130, 0.85, "sul", { ima: [65] }),
     p("naufragados", "Naufragados", "Sul", -27.834, -48.565, 200, 0.85, "sul", { acesso: "trilha", nota: "Trilha de cerca de 1 h ou barco." }),
-    // Baías
-    p("sambaqui", "Sambaqui", "Baías", -27.4944, -48.5253, 280, 0, "norte", { baia: true, ima: [14, 15] }),
-    p("santo-antonio", "Santo Antônio de Lisboa", "Baías", -27.5064, -48.5213, 250, 0, "norte", { baia: true, ima: [12, 13] }),
-    p("cacupe", "Cacupé", "Baías", -27.5326, -48.5252, 280, 0, "norte", { baia: true, ima: [9, 10] }),
-    p("ribeirao", "Ribeirão da Ilha", "Baías", -27.7194, -48.5642, 280, 0, "sul", { baia: true, ima: [47] }),
-    p("caieira", "Caieira da Barra do Sul", "Baías", -27.813, -48.5595, 280, 0, "sul", { baia: true }),
+    // Oeste (baías Norte e Sul)
+    p("sambaqui", "Sambaqui", "Oeste", -27.4944, -48.5253, 230, 0, "norte", { baia: true, ima: [14, 15] }),
+    p("santo-antonio", "Santo Antônio de Lisboa", "Oeste", -27.5064, -48.5213, 250, 0, "norte", { baia: true, ima: [12, 13] }),
+    p("cacupe", "Cacupé", "Oeste", -27.5326, -48.5252, 280, 0, "norte", { baia: true, ima: [9, 10] }),
+    p("tapera", "Tapera", "Oeste", -27.6886, -48.5683, 215, 0, "sul", { baia: true, ima: [48] }),
+    p("garcia", "Garcia", "Oeste", -27.6945, -48.5665, 235, 0, "sul", { baia: true }),
+    p("ribeirao", "Ribeirão da Ilha", "Oeste", -27.7194, -48.5642, 280, 0, "sul", { baia: true, ima: [47] }),
+    p("costeira-do-ribeirao", "Costeira do Ribeirão", "Oeste", -27.7415, -48.5597, 270, 0, "sul", { baia: true }),
+    p("caiacanga", "Caiacanga", "Oeste", -27.7602, -48.5728, 345, 0, "sul", { baia: true, ima: [63] }),
+    p("tapera-do-ribeirao", "Tapera do Ribeirão", "Oeste", -27.7885, -48.563, 225, 0, "sul", { baia: true }),
+    p("caieira", "Caieira da Barra do Sul", "Oeste", -27.813, -48.5595, 280, 0, "sul", { baia: true }),
   ];
 })(typeof globalThis !== "undefined" ? globalThis : window);

@@ -28,7 +28,7 @@ Não precisa instalar nada nem ter chave de API.
 | Balneabilidade | [IMA/SC](https://balneabilidade.ima.sc.gov.br/) | GitHub Action diária, que atualiza `data/balneabilidade.js` |
 | Restaurantes | Lista escolhida a dedo | À mão, em `data/restaurantes.js` |
 | Atrações bem avaliadas | Votos do Google e Tripadvisor, via Wanderlog | À mão, em `data/atracoes.js` |
-| Foco, passeios e estrutura | Avaliação editorial | À mão, em `js/atracoes.js` |
+| Foco, passeios, estrutura e faixa de areia | Avaliação editorial | À mão, em `js/atracoes.js` |
 | Procura, vagas e chegada de cada praia | Avaliação editorial | À mão, em `js/acesso.js` |
 | Movimento fora do normal | Relato de quem está na ilha | À mão, em `data/movimento.js`; perde efeito em 7 dias |
 
@@ -41,12 +41,12 @@ A Action só roda depois que o workflow estiver na branch principal. Para atuali
 1. Cada fator recebe uma subnota de 0 a 100 por uma curva.
 2. Os fatores formam quatro notas: **clima**, **mar e areia**, **atrações** e **acesso e lotação**. Em clima e mar, a nota é 70% a média ponderada e 30% o pior fator importante.
 3. A **nota final** é a média ponderada das quatro, mas nunca passa de 1,5 ponto acima da pior entre clima e mar.
-4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; mar agitado ou água toda imprópria 4; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
+4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; mar agitado ou água toda imprópria 4; praia de baía sem coleta do IMA 6,5; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
 
 | Categoria | Banho e areia | Família | Surf | Fatores |
 |---|---|---|---|---|
 | Clima | 36 | 34 | 19 | Sensação térmica, chuva, nuvens, UV, tendência da pressão |
-| Mar e areia | 40 | 40 | 70 | Ondas, vento, temperatura da água, balneabilidade, chuva anterior, maré |
+| Mar e areia | 40 | 40 | 70 | Ondas, vento, faixa de areia e fundo, temperatura da água, balneabilidade, chuva anterior, maré |
 | Atrações | 12 | 13 | 4 | Restaurantes próximos, passeios, estrutura |
 | Acesso e lotação | 12 | 13 | 7 | Lotação, trânsito, estacionamento, chegada à areia |
 

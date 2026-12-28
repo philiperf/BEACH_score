@@ -48,7 +48,7 @@
   // ---------- estado ----------
   const estado = {
     pref: Object.assign({
-      perfil: "geral", passo: 2, horizonte: 48, regiao: "mar", facil: false, foco: "", modo: "nota", movimento: "auto",
+      perfil: "geral", passo: 2, horizonte: 48, regiao: "", facil: false, foco: "", modo: "nota", movimento: "auto",
       camada: "nota", ruas: false, animado: !matchMedia("(prefers-reduced-motion: reduce)").matches, // opções do mapa
       pesos: null, // {clima, mar, atracoes, acesso}; null = pesos do perfil
     }, lerPref()),
@@ -62,6 +62,7 @@
   function lerPref() {
     try {
       const p = JSON.parse(localStorage.getItem(CHAVE_PREF)) || {};
+      if (p.regiao === "mar" || p.regiao === "Baías") p.regiao = ""; // opções antigas, que escondiam o oeste
       // Pesos salvos antes de existir "acesso" entram com o peso do perfil.
       if (p.pesos && p.pesos.acesso === undefined) p.pesos.acesso = BS.PERFIS[p.perfil || "geral"].categorias.acesso;
       return p;
@@ -72,7 +73,7 @@
   }
 
   const visiveis = () => BS.PRAIAS.map((praia, i) => ({ praia, i }))
-    .filter(({ praia }) => (estado.pref.regiao === "mar" ? !praia.baia : !estado.pref.regiao || praia.regiao === estado.pref.regiao) && (!estado.pref.facil || praia.acesso === "facil")
+    .filter(({ praia }) => (estado.pref.regiao === "aberto" ? !praia.baia : !estado.pref.regiao || praia.regiao === estado.pref.regiao) && (!estado.pref.facil || praia.acesso === "facil")
       && (!estado.pref.foco || praia.focos.includes(estado.pref.foco)));
   const ordem = (r) => (valorDe(r) ? valorDe(r).ordem : -1);
   const ordenadas = (s) => visiveis()
@@ -145,11 +146,13 @@
   const ELOGIO = {
     ondas: "mar no ponto", sensacao: "temperatura agradável", chuva: "pouca chance de chuva", vento: "vento fraco",
     nuvens: "céu aberto", agua: "água boa", uv: "sol sem exagero", limpeza: "água própria para banho",
+    areia: "faixa de areia larga",
   };
   const PORÉM = {
     ondas: "as ondas", sensacao: "a temperatura", chuva: "a chance de chuva", vento: "o vento",
     nuvens: "as nuvens", agua: "a temperatura da água", uv: "o UV alto", pressao: "a queda de pressão",
     limpeza: "a água imprópria em parte da praia", posChuva: "a chuva dos dias anteriores", mare: "a maré alta",
+    areia: "a pouca areia",
   };
   function porque(r) {
     const com = [r.categorias.clima, r.categorias.mar].flatMap((c) =>
@@ -353,7 +356,8 @@
       vento: [med(v.vento, 0, " km/h"), `Vem${dir(v.ventoDir)}, rajadas de ${med(v.rajada, 0, " km/h")}`],
       nuvens: [med(v.nuvens, 0, "%"), "do céu coberto"],
       agua: [med(v.agua, 0, " °C"), "Previsão para o mar aberto em frente"],
-      limpeza: [q ? `${q.pontos.length - q.ruins.length} de ${q.pontos.length} pontos próprios` : "sem coleta", q ? "Último laudo do IMA" : null],
+      limpeza: [q ? `${q.pontos.length - q.ruins.length} de ${q.pontos.length} pontos próprios` : "sem coleta", q ? "Último laudo do IMA" : praia.baia ? "Na baía, falta de análise baixa a nota" : null],
+      areia: [["quase não tem", "estreita", "média", "larga"][praia.areia], "Avaliação editorial"],
       posChuva: [med(v.chuva24, 0, " mm"), "Nas 24 h anteriores; a de anteontem também conta, com menos peso"],
       mare: [textoMare(v), typeof v.mare === "number" ? `${num(v.mare, 1)}\u00a0m em relação ao nível médio` : null],
       restaurantes: [perto ? `${perto} por perto` : "nenhum da lista por perto", "Até 8 km; quanto mais perto, mais conta"],
@@ -527,6 +531,7 @@
       h("ul", {},
         h("li", {}, "Ondas: a previsão é de alto-mar. A altura em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por quão aberta ela é."),
         h("li", {}, "Vento: conta mais quando vem do mar do que quando vem da terra. No surf, o vento de terra melhora a nota."),
+        h("li", {}, "Areia: largura da faixa e tipo de fundo, por avaliação editorial. É o que separa uma baía calma, mas de lodo, de uma boa praia de banho."),
         h("li", {}, "Maré: a cheia deixa menos areia, por isso baixa um pouco a nota. É uma previsão de modelo, não serve para navegação."),
         h("li", {}, "Atrações: restaurantes de uma lista escolhida a dedo, passeios e estrutura. Não muda com o tempo. Foco e estrutura de cada praia são uma avaliação editorial."),
         h("li", {}, "Atrações bem avaliadas: só contam com 500 votos ou mais no Google e nota alta depois de um ajuste que desconfia de poucos votos."),

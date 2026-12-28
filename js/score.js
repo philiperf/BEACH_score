@@ -43,6 +43,7 @@
     vento: "Vento",
     agua: "Temperatura da água",
     limpeza: "Limpeza da água",
+    areia: "Faixa de areia e fundo",
     posChuva: "Chuva nos dias anteriores",
     mare: "Maré",
     restaurantes: "Restaurantes",
@@ -62,7 +63,7 @@
       categorias: { clima: 36, mar: 40, atracoes: 12, acesso: 12 },
       pesos: {
         clima: { sensacao: 34, chuva: 34, nuvens: 18, uv: 10, pressao: 4 },
-        mar: { ondas: 34, vento: 22, agua: 16, limpeza: 14, posChuva: 9, mare: 5 },
+        mar: { ondas: 29, vento: 18, areia: 15, agua: 14, limpeza: 14, posChuva: 6, mare: 4 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
         acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
       },
@@ -74,7 +75,7 @@
       categorias: { clima: 34, mar: 40, atracoes: 13, acesso: 13 },
       pesos: {
         clima: { sensacao: 32, chuva: 32, uv: 20, nuvens: 12, pressao: 4 },
-        mar: { ondas: 40, vento: 18, limpeza: 16, agua: 14, posChuva: 8, mare: 4 },
+        mar: { ondas: 34, limpeza: 16, areia: 14, vento: 14, agua: 14, posChuva: 5, mare: 3 },
         atracoes: { estrutura: 45, restaurantes: 30, passeios: 25 },
         acesso: { lotacao: 35, transito: 25, vagas: 20, chegada: 20 },
       },
@@ -86,7 +87,7 @@
       categorias: { clima: 19, mar: 70, atracoes: 4, acesso: 7 },
       pesos: {
         clima: { chuva: 35, sensacao: 35, uv: 12, nuvens: 10, pressao: 8 },
-        mar: { ondas: 52, vento: 28, agua: 8, limpeza: 5, posChuva: 4, mare: 3 },
+        mar: { ondas: 52, vento: 28, agua: 8, limpeza: 5, posChuva: 3, mare: 2, areia: 2 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
         acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
       },
@@ -209,7 +210,9 @@
       agua: curva(CURVAS.agua, v.agua),
       uv: curva(CURVAS.uv, v.uv),
       pressao: curva(CURVAS.pressao, v.pressaoDelta),
-      limpeza: limpeza ? 100 * (1 - limpeza.ruins.length / limpeza.pontos.length) : null,
+      // Baía sem laudo não ganha o benefício da dúvida; em mar aberto o fator só sai da conta.
+      limpeza: limpeza ? 100 * (1 - limpeza.ruins.length / limpeza.pontos.length) : praia.baia ? 40 : null,
+      areia: ok(praia.areia) ? [10, 35, 75, 100][praia.areia] : null,
       posChuva: curva(CURVAS.posChuva, v.chuvaAnterior),
       mare: curva(CURVAS.mare, v.mareRel),
       restaurantes: fixa(entorno.restaurantes),
@@ -245,6 +248,8 @@
           : `Água imprópria em ${agua.ruins.length} de ${agua.pontos.length} pontos de coleta do IMA`,
       });
     }
+    // As baías recebem esgoto e quase sempre têm pontos impróprios: sem laudo, a nota não passa de boa.
+    if (!agua && praia.baia) t.push({ cat: "mar", teto: 6.5, texto: "Água sem análise do IMA nesta praia" });
     return t;
   }
 

@@ -16,7 +16,8 @@
     "campeche": [0.9, 1], "ilha-do-campeche": [0.8, 1, 35], "morro-das-pedras": [0.4, 1], "armacao": [0.75, 0],
     "matadeiro": [0.65, 0, 75], "lagoinha-do-leste": [0.4, 1, 30], "pantano-do-sul": [0.65, 1], "acores": [0.45, 2],
     "solidao": [0.4, 1], "naufragados": [0.35, 1, 30],
-    "sambaqui": [0.35, 1], "santo-antonio": [0.5, 1], "cacupe": [0.2, 1], "ribeirao": [0.4, 1], "caieira": [0.2, 1],
+    "sambaqui": [0.35, 1], "santo-antonio": [0.5, 1], "cacupe": [0.2, 1], "tapera": [0.3, 1], "garcia": [0.1, 1],
+    "ribeirao": [0.4, 1], "costeira-do-ribeirao": [0.15, 1], "caiacanga": [0.2, 1], "tapera-do-ribeirao": [0.15, 1], "caieira": [0.2, 1],
   };
   for (const p of BS.PRAIAS) {
     const [procura, vagas, chegada = 100] = E[p.id];
@@ -24,8 +25,9 @@
   }
 
   // Quanto cada caminho trava no pior horário (0 a 1).
-  const CAMINHO = { Norte: 0.85, Leste: 1, Sul: 0.85, "Baías": 0.6 };
-  const VIA = { Norte: "SC-401", Leste: "Lagoa da Conceição", Sul: "SC-405 e SC-406", "Baías": "SC-401 ou Ribeirão" };
+  const CAMINHO = { Norte: 0.85, Leste: 1, Sul: 0.85, Oeste: 0.6 };
+  const VIA = { Norte: "SC-401", Leste: "Lagoa da Conceição", Sul: "SC-405 e SC-406" };
+  const via = (p) => VIA[p.regiao] || (p.mar === "norte" ? "SC-401" : "SC-405 e estrada do Ribeirão");
 
   // [hora, intensidade]
   const PRAIA_CHEIA = [[6, 0.1], [9, 0.45], [11, 0.85], [13, 0.95], [15, 1], [17, 0.8], [19, 0.35], [21, 0.1]];
@@ -88,7 +90,7 @@
     const trabalho = c.folga ? 0 : BS.curva(VIA_TRABALHO, c.hora);
     const transito = ate1(CAMINHO[praia.regiao] * Math.max(lazer, trabalho));
     return {
-      lotacao, transito, via: VIA[praia.regiao],
+      lotacao, transito, via: via(praia),
       subs: {
         lotacao: 100 - 90 * lotacao,
         transito: 100 - 90 * transito,

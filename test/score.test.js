@@ -249,3 +249,13 @@ test("vento do mapa: a direção é de onde vem e o fluxo aponta para onde vai",
   perto(BS.ventoEm(amostras, -27.6, -48.4).v, 15); // no meio do caminho, a média
   assert.ok(BS.ventoEm(amostras, -27.41, -48.4).v < 10.5); // perto de uma amostra, o valor dela
 });
+
+test("oeste: baía calma, com pouca areia, não vence praia boa de mar aberto", () => {
+  const oeste = BS.PRAIAS.filter((p) => p.regiao === "Oeste");
+  assert.ok(oeste.length >= 10 && oeste.every((p) => p.baia && typeof p.areia === "number"));
+  const daIlha = (id) => BS.avaliar(praia(id), BS.agregar([HORA_BOA].map((h) => BS.horaNaPraia(praia(id), h))), "geral");
+  assert.ok(daIlha("santo-antonio").categorias.mar.nota < daIlha("jurere-internacional").categorias.mar.nota);
+  const semLaudo = daIlha("garcia");
+  assert.ok(semLaudo.categorias.mar.nota <= 6.5);
+  assert.ok(semLaudo.alertas.some((a) => /sem análise/.test(a.texto)));
+});
