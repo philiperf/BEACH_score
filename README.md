@@ -3,6 +3,7 @@
 Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, em intervalos de x em x horas.
 
 - Ranking e mapa do horário escolhido, com a explicação de cada nota.
+- Mapa com relevo e camadas de notas, vento (direção, velocidade e fluxo animado), temperatura do ar e da água. No site, também com ruas.
 - Grade com todas as praias por horário.
 - Quatro notas por praia (clima, mar e areia, atrações, acesso e lotação), com pesos ajustáveis.
 - Foco de cada praia, atrações bem avaliadas, restaurantes próximos e rota no Waze ou Google Maps.
@@ -12,7 +13,7 @@ Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos 
 
 Não precisa instalar nada nem ter chave de API.
 
-- **No computador:** `npm start` e abra <http://localhost:8080>. Abrir o `index.html` com dois cliques também funciona, mas o fundo do mapa pode não carregar.
+- **No computador:** `npm start` e abra <http://localhost:8080>. Abrir o `index.html` com dois cliques também funciona, mas o mapa de ruas pode não carregar.
 - **Na internet, de graça:** no GitHub, em *Settings → Pages*, escolha *Deploy from a branch*, a branch principal e a pasta `/ (root)`.
 
 - **Onde a página não pode acessar a internet** (artefatos do Claude, por exemplo): `node scripts/artefato.mjs` gera `dist/`, com a previsão gravada. Ela vale por até 7 dias e não se atualiza sozinha.
@@ -23,6 +24,7 @@ Não precisa instalar nada nem ter chave de API.
 |---|---|---|
 | Temperatura, sensação, chuva, nuvens, vento, pressão, UV | [Open-Meteo](https://open-meteo.com/) | Ao abrir a página (cache de 15 min) |
 | Ondas, maré e temperatura da água | [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) | Ao abrir a página (cache de 15 min) |
+| Relevo do mapa | [Copernicus DEM](https://spacedata.copernicus.eu/), [ESA WorldCover](https://esa-worldcover.org/) e [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | Imagem pronta em `img/`, refeita com `scripts/relevo.py` |
 | Balneabilidade | [IMA/SC](https://balneabilidade.ima.sc.gov.br/) | GitHub Action diária, que atualiza `data/balneabilidade.js` |
 | Restaurantes | Lista escolhida a dedo | À mão, em `data/restaurantes.js` |
 | Atrações bem avaliadas | Votos do Google e Tripadvisor, via Wanderlog | À mão, em `data/atracoes.js` |

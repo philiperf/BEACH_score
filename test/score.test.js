@@ -7,6 +7,7 @@ require("../js/atracoes.js");
 require("../js/acesso.js");
 require("../js/score.js");
 require("../js/dados.js");
+require("../js/mapa.js");
 const BS = globalThis.BeachScore;
 
 const praia = (id) => BS.PRAIAS.find((p) => p.id === id);
@@ -237,4 +238,14 @@ test("filtro de votos: poucos votos não passam, e muitos votos pesam mais que n
   assert.ok(BS.notaAjustada([4.8, 8000]) > BS.notaAjustada([5, 20]));
   assert.ok(!BS.entorno(praia("lagoinha-do-leste")).atracoes.some((a) => a.nome.includes("Coroa")));
   for (const id of Object.keys(BS.VOTOS_PRAIA)) assert.ok(praia(id), id);
+});
+
+test("vento do mapa: a direção é de onde vem e o fluxo aponta para onde vai", () => {
+  const perto = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
+  const nordeste = BS.componentes(10, 45);
+  assert.ok(nordeste.u < 0 && nordeste.v < 0); // vai para sudoeste
+  perto(BS.componentes(10, 180).v, 10); // vento sul vai para o norte
+  const amostras = [Object.assign({ lat: -27.4, lon: -48.4 }, BS.componentes(10, 180)), Object.assign({ lat: -27.8, lon: -48.4 }, BS.componentes(20, 180))];
+  perto(BS.ventoEm(amostras, -27.6, -48.4).v, 15); // no meio do caminho, a média
+  assert.ok(BS.ventoEm(amostras, -27.41, -48.4).v < 10.5); // perto de uma amostra, o valor dela
 });

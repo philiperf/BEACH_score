@@ -49,6 +49,7 @@
   const estado = {
     pref: Object.assign({
       perfil: "geral", passo: 2, horizonte: 48, regiao: "mar", facil: false, foco: "", modo: "nota", movimento: "auto",
+      camada: "nota", ruas: false, animado: !matchMedia("(prefers-reduced-motion: reduce)").matches, // opções do mapa
       pesos: null, // {clima, mar, atracoes, acesso}; null = pesos do perfil
     }, lerPref()),
     dados: null,
@@ -103,6 +104,9 @@
     const [n0, ...a] = ESCALA[k - 1], [n1, ...b] = ESCALA[k];
     const f = Math.min(1, Math.max(0, (nota - n0) / (n1 - n0)));
     const c = a.map((v, i) => Math.round(v + (b[i] - v) * f));
+    return comTinta(c);
+  }
+  function comTinta(c) {
     const L = luminancia(c);
     return { background: `rgb(${c.join(" ")})`, color: 1.05 / (L + 0.05) > (L + 0.05) / 0.063 ? "#ffffff" : "#0f1d22" };
   }
@@ -235,33 +239,95 @@
     Object.assign($("grade"), { scrollLeft, scrollTop });
   }
 
-  // Mapa: criado uma vez; depois só os pinos mudam.
-  let mapa, camada;
+  // Mapa: criado uma vez; depois só mudam os pinos, o vento e a legenda.
+  const CAMADAS = {
+    // rampa: do menor ao maior valor, um matiz só
+    vento: { nome: "Vento", unidade: "km/h", rampa: ["#e4defa", "#b3a3ee", "#7b62d6", "#4a2ba6", "#2d1570"], valor: (v) => v.vento },
+    ar: { nome: "Temperatura do ar", unidade: "°C", rampa: ["#ffe9cf", "#fdc48a", "#f2913f", "#c75c14", "#7f3107"], valor: (v) => v.temp },
+    agua: { nome: "Temperatura da água", unidade: "°C", rampa: ["#d9ebfd", "#9dc8f7", "#519ced", "#1b64be", "#0e3d7e"], valor: (v) => v.agua },
+  };
+  const temNumero = (v) => typeof v === "number";
+  /** Escala da camada. O vento é fixo; as temperaturas vão do mínimo ao máximo do período todo, para comparar horários. */
+  function faixaDe(id) {
+    if (id === "vento") return [0, 40];
+    const todos = estado.notas.flat().filter(Boolean).map((r) => CAMADAS[id].valor(r.valores)).filter(temNumero);
+    if (!todos.length) return [0, 1];
+    const min = Math.floor(Math.min(...todos)), max = Math.ceil(Math.max(...todos));
+    return [min, Math.max(max, min + 4)];
+  }
+  function corRampa(rampa, f) {
+    const x = Math.min(1, Math.max(0, f)) * (rampa.length - 1), k = Math.min(rampa.length - 2, Math.floor(x));
+    const canal = (cor, i) => parseInt(cor.slice(1 + 2 * i, 3 + 2 * i), 16);
+    return comTinta([0, 1, 2].map((i) => Math.round(canal(rampa[k], i) + (canal(rampa[k + 1], i) - canal(rampa[k], i)) * (x - k))));
+  }
+  const deOnde = (v, praia) => {
+    const a = BS.alinhamento(v.ventoDir, praia.frente);
+    return a > 0.5 ? "vindo do mar" : a < -0.5 ? "vindo da terra" : "de lado para a praia";
+  };
+
+  let mapa;
   function desenharMapa(lista) {
+    const { camada, ruas, animado } = estado.pref;
     if (!mapa) {
-      mapa = L.map("mapa", { zoomSnap: 0.25, scrollWheelZoom: false });
-      if (BS.CONTORNO) {
-        $("mapa").classList.add("sem-ruas");
-        L.polygon(BS.CONTORNO, { className: "terra", interactive: false, attribution: "Contorno: GSHHS" }).addTo(mapa);
-      } else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(mapa);
-      camada = L.layerGroup().addTo(mapa);
+      mapa = BS.criarMapa($("mapa"));
+      mapa.fundo(ruas && !BS.PREVISAO_GRAVADA);
       enquadrar();
     }
-    camada.clearLayers();
-    lista.forEach(({ praia, r }, k) => {
-      const d = k < 5 ? 38 : 30;
-      const icone = L.divIcon({ className: "", iconSize: [d, d], html: h("div", {
-        class: `pino${valorDe(r) ? "" : " n-sem"}`, style: Object.assign({ width: `${d}px`, height: `${d}px` }, valorDe(r) && corNota(valorDe(r).cor)),
-      }, textoDe(r)) });
-      L.marker([praia.lat, praia.lon], { icon: icone, title: praia.nome, alt: `${praia.nome}: ${textoDe(r)}`, zIndexOffset: (lista.length - k) * 1000, riseOnHover: true })
-        .on("click", () => abrir(praia.id)).addTo(camada);
-    });
+    const c = CAMADAS[camada];
+    const [min, max] = c ? faixaDe(camada) : [];
+    mapa.pinos(lista.map(({ praia, r }, k) => {
+      const tamanho = c ? 32 : k < 5 ? 38 : 30;
+      const valor = c && r ? c.valor(r.valores) : null;
+      const v = c ? (temNumero(valor) ? { texto: num(valor) + (camada === "vento" ? "" : "°"), estilo: corRampa(c.rampa, (valor - min) / (max - min)) } : null)
+        : valorDe(r) && { texto: valorDe(r).texto, estilo: corNota(valorDe(r).cor) };
+      const comSeta = camada === "vento" && v && temNumero(r.valores.ventoDir);
+      return {
+        praia, tamanho, ordem: lista.length - k, aoClicar: () => abrir(praia.id),
+        titulo: `${praia.nome}: ${!v ? "sem dado" : comSeta ? `vento de ${rumo(r.valores.ventoDir)} a ${v.texto} km/h, ${deOnde(r.valores, praia)}` : v.texto}`,
+        el: h("div", { class: `pino${v ? "" : " n-sem"}`, style: Object.assign({ width: `${tamanho}px`, height: `${tamanho}px` }, v && v.estilo) },
+          comSeta && h("i", { class: "seta", style: { transform: `rotate(${Math.round(r.valores.ventoDir + 180)}deg)` } }),
+          v ? v.texto : "–", h("span", { class: "nome-pino" }, praia.nome)),
+      };
+    }));
+
+    // O fluxo usa todas as praias, mesmo as escondidas pelos filtros.
+    const amostras = camada === "vento" ? BS.PRAIAS.map((p, i) => ({ p, r: estado.notas[i][estado.sel] }))
+      .filter(({ r }) => r && temNumero(r.valores.vento) && temNumero(r.valores.ventoDir))
+      .map(({ p, r }) => Object.assign({ lat: p.lat, lon: p.lon }, BS.componentes(r.valores.vento, r.valores.ventoDir))) : null;
+    mapa.vento(amostras, animado);
+    $("animar").hidden = !amostras || !amostras.length;
+    $("animar").textContent = animado ? "Parar animação" : "Animar o vento";
+    $("resumo-mapa").textContent = `${rotuloCompleto(estado.intervalos[estado.sel])}. ${resumoCamada(camada, lista, amostras)}`;
+    desenharLegenda(c, min, max);
+  }
+
+  const juntar = (nomes) => (nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0]);
+  function resumoCamada(camada, lista, amostras) {
+    const c = CAMADAS[camada];
+    if (!c) return "Toque em uma praia para ver os detalhes.";
+    const com = lista.filter(({ r }) => r && temNumero(c.valor(r.valores))).sort((a, b) => c.valor(a.r.valores) - c.valor(b.r.valores));
+    if (!com.length) return "Sem dados para esta camada.";
+    const a = com[0], b = com[com.length - 1], va = num(c.valor(a.r.valores)), vb = num(c.valor(b.r.valores));
+    if (camada !== "vento") {
+      return va === vb ? `${c.nome}: ${va} °C em todas as praias do mapa.`
+        : `${c.nome}: de ${va} °C (${a.praia.nome}) a ${vb} °C (${b.praia.nome}).`;
+    }
+    const u = amostras.reduce((s, x) => s + x.u, 0), v = amostras.reduce((s, x) => s + x.v, 0);
+    const de = rumo(((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360);
+    const abrigadas = [...com].sort((x, y) => x.r.valores.ventoAreia - y.r.valores.ventoAreia).slice(0, 3).map((x) => x.praia.nome);
+    return `Vento de ${de}, ${va === vb ? va : `de ${va} a ${vb}`} km/h. A seta aponta para onde ele sopra. Mais abrigadas, pela estimativa: ${juntar(abrigadas)}.`;
+  }
+
+  function desenharLegenda(c, min, max) {
+    const cores = c ? c.rampa.map((cor, i) => `${cor} ${(100 * i) / (c.rampa.length - 1)}%`) : ESCALA.map(([n]) => `${corNota(n).background} ${n * 10}%`);
+    const marcas = c ? [0, 0.5, 1].map((f) => [f * 100, `${num(min + (max - min) * f, ((max - min) * f) % 1 ? 1 : 0)}${f === 1 ? ` ${c.unidade}${c === CAMADAS.vento ? " ou mais" : ""}` : ""}`])
+      : [[15, "Evite"], [40, "Fraca"], [57.5, "Regular"], [72.5, "Boa"], [90, "Excelente"]];
+    $("legenda").replaceChildren(
+      h("div", { class: "barra", style: { background: `linear-gradient(to right, ${cores.join(", ")})` } }),
+      h("div", { class: "marcas" }, marcas.map(([x, t]) => h("span", { class: x === 0 ? "inicio" : x === 100 ? "fim" : "", style: { left: `${x}%` } }, t))));
   }
   function enquadrar() {
-    const v = visiveis();
-    if (mapa && v.length) mapa.fitBounds(v.map(({ praia }) => [praia.lat, praia.lon]), { padding: [26, 26] });
+    if (mapa) mapa.enquadrar(visiveis().map(({ praia }) => praia));
   }
 
   // ---------- diálogo ----------
@@ -570,7 +636,7 @@
     $("controles").addEventListener("input", (e) => {
       if (!f.passo.checkValidity()) return; // campo vazio ou fora de 1 a 12: espera terminar de digitar
       const antes = estado.pref;
-      const pref = { facil: f.facil.checked, pesos: antes.pesos };
+      const pref = Object.assign({}, antes, { facil: f.facil.checked });
       for (const k of SIMPLES) pref[k] = f[k].value;
       pref.passo = Number(pref.passo);
       pref.horizonte = Number(pref.horizonte);
@@ -603,11 +669,23 @@
       dialogo.addEventListener("pointerup", (e) => { if (apertou && fora(e)) dialogo.close(); });
     }
 
-    const paradas = ESCALA.map(([n]) => `${corNota(n).background} ${n * 10}%`).join(", ");
-    $("legenda").replaceChildren(
-      h("div", { class: "barra", style: { background: `linear-gradient(to right, ${paradas})` } }),
-      h("div", { class: "marcas" }, [[1.5, "Evite"], [4, "Fraca"], [5.75, "Regular"], [7.25, "Boa"], [9, "Excelente"]].map(([n, t]) =>
-        h("span", { style: { left: `${n * 10}%` } }, t))));
+    // Opções do mapa: não mudam as notas, então só o mapa é redesenhado.
+    const opcoesMapa = $("opcoes-mapa").elements;
+    opcoesMapa.camada.value = CAMADAS[estado.pref.camada] ? estado.pref.camada : (estado.pref.camada = "nota");
+    opcoesMapa.ruas.checked = estado.pref.ruas;
+    opcoesMapa.ruas.closest("label").hidden = !!BS.PREVISAO_GRAVADA; // a cópia não acessa a rede
+    const mudarMapa = (muda) => {
+      estado.pref = Object.assign({}, estado.pref, muda);
+      gravarPref();
+      if (mapa) desenharMapa(ordenadas(estado.sel));
+    };
+    $("opcoes-mapa").addEventListener("submit", (e) => e.preventDefault());
+    $("opcoes-mapa").addEventListener("change", (e) => {
+      if (e.target.name === "ruas" && mapa) mapa.fundo(e.target.checked);
+      mudarMapa({ camada: opcoesMapa.camada.value, ruas: opcoesMapa.ruas.checked });
+    });
+    $("animar").addEventListener("click", () => mudarMapa({ animado: !estado.pref.animado }));
+
     desenharMetodo();
     atualizar(false);
     // Aba aberta: confere a cada 5 min; o cache de 15 min decide se vai à rede.

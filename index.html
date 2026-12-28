@@ -87,8 +87,22 @@
     <div class="duas">
       <section aria-labelledby="t-mapa" class="cartao">
         <h2 id="t-mapa">Mapa</h2>
-        <div id="mapa"></div>
+        <form id="opcoes-mapa" class="opcoes-mapa" aria-label="Opções do mapa">
+          <fieldset class="segmentos">
+            <legend class="oculto">O que mostrar no mapa</legend>
+            <label><input type="radio" name="camada" value="nota"><span>Notas</span></label>
+            <label><input type="radio" name="camada" value="vento"><span>Vento</span></label>
+            <label><input type="radio" name="camada" value="ar"><span>Ar °C</span></label>
+            <label><input type="radio" name="camada" value="agua"><span>Água °C</span></label>
+          </fieldset>
+          <label class="marcar"><input type="checkbox" name="ruas"> Ruas</label>
+        </form>
+        <div class="moldura-mapa">
+          <div id="mapa"></div>
+          <button type="button" id="animar" hidden></button>
+        </div>
         <div class="legenda" id="legenda"></div>
+        <p class="resumo-mapa" id="resumo-mapa" aria-live="polite"></p>
       </section>
       <section aria-labelledby="t-ranking" class="cartao">
         <h2 id="t-ranking">Ranking</h2>
@@ -110,7 +124,7 @@
   </main>
 
   <footer>
-    <p>Previsão de tempo e mar: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Qualidade da água: <a href="https://balneabilidade.ima.sc.gov.br/">IMA/SC</a>. A onda em cada praia é uma estimativa e não substitui as bandeiras dos guarda-vidas.</p>
+    <p>Previsão de tempo e mar: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Relevo do mapa: Copernicus DEM (© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido pelo programa Copernicus da União Europeia e da ESA), ESA WorldCover 2021 e Terrain Tiles. Qualidade da água: <a href="https://balneabilidade.ima.sc.gov.br/">IMA/SC</a>. A onda em cada praia é uma estimativa e não substitui as bandeiras dos guarda-vidas.</p>
   </footer>
 
   <dialog id="detalhe" closedby="any" aria-labelledby="d-nome">
@@ -134,6 +148,7 @@
   <script src="js/acesso.js"></script>
   <script src="js/score.js"></script>
   <script src="js/dados.js"></script>
+  <script src="js/mapa.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
