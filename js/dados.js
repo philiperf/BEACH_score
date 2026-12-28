@@ -1,5 +1,5 @@
 /*
- * Previsão de tempo e mar. O site lê data/previsao.json, gravada 2 vezes por dia pela Action (scripts/previsao.mjs).
+ * Previsão de tempo e mar. O site lê data/previsao.json, que a Action confere toda hora e regrava quando muda (scripts/previsao.mjs).
  * Só se esse arquivo faltar ou envelhecer é que o navegador consulta a Open-Meteo direto. Sem chave de API.
  */
 (function (raiz) {
@@ -11,8 +11,8 @@
   const DIAS_PASSADOS = 2; // para somar a chuva que caiu antes da visita
   const CHAVE = "beachscore:dados:v4";
   const ARQUIVO = "data/previsao.json";
-  const VELHA_MS = 20 * 3600 * 1000; // maior intervalo normal entre gravações: 17 h, mais o atraso da Action
-  const VALIDADE_MS = 12 * 3600 * 1000; // cache da consulta direta: no máximo 2 por dia por aparelho
+  const VELHA_MS = 12 * 3600 * 1000; // o normal é mudar a cada 6 h, mais o atraso da Action
+  const VALIDADE_MS = 6 * 3600 * 1000; // cache da consulta direta: no máximo 4 por dia por aparelho
 
   const VARS_TEMPO = [
     "temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation_probability",

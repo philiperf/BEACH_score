@@ -1,9 +1,9 @@
 name: Atualizar previsão e balneabilidade
 on:
   schedule:
-    # 5h17 e 12h17 de Brasília. O GitHub pode atrasar alguns minutos.
-    - cron: "17 8 * * *"
-    - cron: "17 15 * * *"
+    # O GitHub pode atrasar ou pular um horário; longe da hora cheia isso é mais raro.
+    - cron: "23 * * * *" # previsão: confere toda hora e só grava se mudou
+    - cron: "41 9,21 * * *" # laudos do IMA e previsão: 6h41 e 18h41 de Brasília
   workflow_dispatch:
 permissions: {}
 concurrency: atualizar-dados
@@ -26,6 +26,7 @@ jobs:
         continue-on-error: true
       - run: node scripts/balneabilidade.mjs
         id: laudos
+        if: github.event.schedule != '23 * * * *' # laudo não muda de hora em hora
         continue-on-error: true
       - run: npm test
       - name: Gravar e publicar
@@ -40,6 +41,9 @@ jobs:
           git push
           # Push feito pelo próprio Actions não refaz o site: pede a publicação.
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      # Uma falha isolada se resolve na hora seguinte. Só vira erro (e e-mail) se a previsão envelheceu ou o IMA falhou.
       - name: Avisar se alguma fonte falhou
-        if: steps.previsao.outcome == 'failure' || steps.laudos.outcome == 'failure'
-        run: exit 1
+        env:
+          LAUDOS: ${{ steps.laudos.outcome }}
+        run: |
+          node -e 'const h = (Date.now() - JSON.parse(require("fs").readFileSync("data/previsao.json")).quando) / 36e5; console.log(`Previsão com ${h.toFixed(1)} h`); process.exit(h > 12 || process.env.LAUDOS === "failure" ? 1 : 0)'

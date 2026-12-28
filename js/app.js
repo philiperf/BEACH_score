@@ -907,7 +907,7 @@
     if (!estado.dados) $("conteudo").setAttribute("aria-busy", "true");
     try {
       estado.dados = await BS.carregar();
-      $("atualizado").textContent = `Previsão de ${F_CURTA.format(estado.dados.quando)}${BS.PREVISAO_GRAVADA ? "" : ". Renovada 2 vezes por dia"}`;
+      $("atualizado").textContent = `Previsão de ${F_CURTA.format(estado.dados.quando)}${BS.PREVISAO_GRAVADA ? "" : ". Conferida a cada hora"}`;
       recalcular();
     } catch (e) {
       console.error(e);

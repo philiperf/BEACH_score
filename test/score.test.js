@@ -434,3 +434,29 @@ test("superfície do mar: cada faixa de vento e cada lado", () => {
   assert.deepEqual([9, 15, 20].map((v) => s(v, 210)), ["lisa", "levemente agitada", "agitada"]);
   assert.deepEqual([9, 15, 30].map((v) => s(v, 300)), ["lisa", "lisa", "lisa"]);
 });
+
+test("gravação da previsão: igual não regrava, diferente regrava, sem mar ou inválida não estraga o arquivo", async () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const { gravarPrevisao } = await import("../scripts/previsao.mjs");
+  const cru = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/previsao.json"), "utf8"));
+  const destino = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "previsao-")), "p.json");
+  const original = globalThis.fetch, log = console.log;
+  const responder = (tempo, mar) => { globalThis.fetch = async (url) => ({ ok: true, json: async () => (String(url).includes("marine") ? mar : tempo) }); };
+  console.log = () => {};
+  try {
+    responder(cru.tempo, cru.mar);
+    await gravarPrevisao(destino);
+    const antes = fs.readFileSync(destino, "utf8");
+    await gravarPrevisao(destino);
+    assert.equal(fs.readFileSync(destino, "utf8"), antes);
+    const outro = structuredClone(cru.tempo);
+    outro[0].hourly.temperature_2m[50] += 1;
+    responder(outro, cru.mar);
+    await gravarPrevisao(destino);
+    const depois = fs.readFileSync(destino, "utf8");
+    assert.notEqual(depois, antes);
+    outro[0].hourly.temperature_2m[50] = "<b>";
+    await assert.rejects(gravarPrevisao(destino));
+    assert.equal(fs.readFileSync(destino, "utf8"), depois);
+  } finally { globalThis.fetch = original; console.log = log; }
+});
