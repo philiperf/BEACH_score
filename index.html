@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Beach Score: a melhor praia de Floripa agora</title>
+  <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em ondas, vento, chuva, temperatura, UV e água.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231b64be'/><path d='M4 20c4 0 4-4 8-4s4 4 8 4 4-4 8-4' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topo">
+    <div>
+      <h1>Beach Score</h1>
+      <p>Praias da Ilha de Florianópolis, com nota de 0 a 10</p>
+    </div>
+    <div class="atualizacao">
+      <span id="atualizado" role="status">Carregando previsão…</span>
+      <button type="button" id="atualizar">Atualizar</button>
+    </div>
+  </header>
+
+  <form class="controles" id="controles" aria-label="Opções">
+    <label class="campo">Para
+      <select name="perfil"></select>
+    </label>
+    <label class="campo">Previsão a cada
+      <span class="com-unidade"><input name="passo" type="number" min="1" max="12" step="1" inputmode="numeric" list="passos" required><span>horas</span></span>
+      <datalist id="passos"><option value="1"><option value="2"><option value="3"><option value="4"><option value="6"></datalist>
+    </label>
+    <label class="campo">Nas próximas
+      <select name="horizonte">
+        <option value="24">24 horas</option>
+        <option value="48">48 horas</option>
+        <option value="72">3 dias</option>
+        <option value="120">5 dias</option>
+      </select>
+    </label>
+    <label class="campo">Região
+      <select name="regiao"><option value="mar">Ilha, sem as baías</option><option value="">Ilha toda</option></select>
+    </label>
+    <label class="marcar"><input type="checkbox" name="facil"> Só com acesso fácil</label>
+  </form>
+
+  <div id="aviso" class="aviso" role="alert" hidden></div>
+
+  <main id="conteudo" aria-busy="true">
+    <nav class="faixa" id="faixa" aria-label="Escolha o horário"></nav>
+
+    <section class="destaque" id="destaque" aria-live="polite"></section>
+
+    <div class="duas">
+      <section aria-labelledby="t-mapa" class="cartao">
+        <h2 id="t-mapa">Mapa</h2>
+        <div id="mapa"></div>
+        <div class="legenda" id="legenda"></div>
+      </section>
+      <section aria-labelledby="t-ranking" class="cartao">
+        <h2 id="t-ranking">Ranking</h2>
+        <ol class="ranking" id="ranking"></ol>
+        <button type="button" id="ver-todas" class="secundario" hidden></button>
+      </section>
+    </div>
+
+    <section aria-labelledby="t-grade" class="cartao">
+      <h2 id="t-grade">Todas as praias por horário</h2>
+      <p class="apoio">Toque em uma nota para ver os detalhes. Os períodos sem sol ficam de fora.</p>
+      <div class="grade" id="grade" tabindex="0" role="region" aria-labelledby="t-grade"></div>
+    </section>
+
+    <details class="cartao metodo">
+      <summary>Como a nota é calculada</summary>
+      <div id="metodo"></div>
+    </details>
+  </main>
+
+  <footer>
+    <p>Previsão de tempo e mar: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Qualidade da água: <a href="https://balneabilidade.ima.sc.gov.br/">IMA/SC</a>. A onda em cada praia é uma estimativa e não substitui as bandeiras dos guarda-vidas.</p>
+  </footer>
+
+  <dialog id="detalhe" closedby="any" aria-labelledby="d-nome">
+    <div class="d-topo">
+      <h1 id="d-nome"></h1>
+      <form method="dialog"><button aria-label="Fechar" autofocus>✕</button></form>
+    </div>
+    <div id="d-corpo"></div>
+  </dialog>
+
+  <div id="dica" role="presentation" hidden></div>
+
+  <!-- Scripts clássicos (não módulos) para que o arquivo também abra com dois cliques, sem servidor. -->
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="js/praias.js"></script>
+  <script src="data/balneabilidade.js"></script>
+  <script src="js/score.js"></script>
+  <script src="js/dados.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

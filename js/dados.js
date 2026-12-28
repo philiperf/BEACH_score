@@ -1,0 +1,113 @@
+/* Busca na Open-Meteo (tempo e mar), com cache local de 15 min. Sem chave de API. */
+(function (raiz) {
+  const BS = (raiz.BeachScore = raiz.BeachScore || {});
+
+  const URL_TEMPO = "https://api.open-meteo.com/v1/forecast";
+  const URL_MAR = "https://marine-api.open-meteo.com/v1/marine";
+  const DIAS = 7;
+  const CHAVE = "beachscore:dados:v1";
+  const VALIDADE_MS = 15 * 60 * 1000;
+
+  const VARS_TEMPO = [
+    "temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation_probability",
+    "precipitation", "weather_code", "cloud_cover", "pressure_msl", "wind_speed_10m",
+    "wind_direction_10m", "wind_gusts_10m", "uv_index", "is_day",
+  ];
+  const VARS_MAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature"];
+
+  function montarUrl(base, pontos, variaveis, extra) {
+    const q = new URLSearchParams(Object.assign({
+      latitude: pontos.map((p) => p.lat).join(","),
+      longitude: pontos.map((p) => p.lon).join(","),
+      hourly: variaveis.join(","),
+      timezone: "America/Sao_Paulo",
+      timeformat: "unixtime",
+      forecast_days: DIAS,
+    }, extra));
+    return `${base}?${q}`;
+  }
+
+  async function buscarJson(url) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    const corpo = await r.json().catch(() => null);
+    if (!r.ok || !corpo) throw new Error((corpo && corpo.reason) || `HTTP ${r.status}`);
+    return Array.isArray(corpo) ? corpo : [corpo]; // um único ponto vem como objeto
+  }
+
+  /** Junta tempo + mar em uma lista de horas por praia. */
+  function combinar(praias, tempo, idsMar, mar) {
+    const marPorId = {};
+    idsMar.forEach((id, k) => {
+      const h = mar && mar[k] && mar[k].hourly;
+      if (h) marPorId[id] = { h, idx: new Map(h.time.map((t, i) => [t, i])) };
+    });
+    return praias.map((praia, k) => {
+      const h = tempo[k].hourly;
+      const m = marPorId[praia.mar];
+      return h.time.map((t, i) => {
+        // Chuva e rajada da Open-Meteo referem-se à hora ANTERIOR ao carimbo: a hora t→t+1 está em i+1.
+        const s = i + 1 < h.time.length ? i + 1 : i;
+        const j = m ? m.idx.get(t) : undefined;
+        const doMar = (v) => (j === undefined || !m.h[v] ? null : m.h[v][j]);
+        const antes = i >= 3 ? h.pressure_msl[i - 3] : null;
+        const agora = h.pressure_msl[i];
+        return BS.horaNaPraia(praia, {
+          t,
+          dia: h.is_day[i] === 1,
+          temp: h.temperature_2m[i],
+          sensacao: h.apparent_temperature[i],
+          umidade: h.relative_humidity_2m[i],
+          chuvaProb: h.precipitation_probability[s],
+          chuvaMm: h.precipitation[s],
+          codigo: h.weather_code[i],
+          nuvens: h.cloud_cover[i],
+          pressao: agora,
+          pressaoDelta: antes === null || agora === null ? null : agora - antes,
+          vento: h.wind_speed_10m[i],
+          ventoDir: h.wind_direction_10m[i],
+          rajada: h.wind_gusts_10m[s],
+          uv: h.uv_index[i],
+          ondaMar: doMar("wave_height"),
+          ondaDir: doMar("wave_direction"),
+          ondaPeriodo: doMar("wave_period"),
+          agua: doMar("sea_surface_temperature"),
+        });
+      });
+    });
+  }
+
+  function lerCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CHAVE));
+      return c && c.tempo && c.tempo.length === BS.PRAIAS.length ? c : null;
+    } catch { return null; }
+  }
+
+  /**
+   * Devolve {horas: [[...] por praia], quando: ms, velho: bool, semMar: bool}.
+   * Se a rede falhar e houver cache, usa o cache e marca velho = true.
+   */
+  async function carregar(forcar) {
+    const ids = Object.keys(BS.PONTOS_MAR);
+    const cache = lerCache();
+    const montar = (c, velho) => ({
+      horas: combinar(BS.PRAIAS, c.tempo, ids, c.mar), quando: c.quando, velho, semMar: !c.mar,
+    });
+    if (cache && !forcar && Date.now() - cache.quando < VALIDADE_MS) return montar(cache, false);
+
+    const [tempo, mar] = await Promise.allSettled([
+      buscarJson(montarUrl(URL_TEMPO, BS.PRAIAS, VARS_TEMPO)),
+      buscarJson(montarUrl(URL_MAR, ids.map((id) => BS.PONTOS_MAR[id]), VARS_MAR, { cell_selection: "sea" })),
+    ]);
+    if (tempo.status === "rejected") {
+      if (cache) return montar(cache, true);
+      throw tempo.reason;
+    }
+    const novo = { quando: Date.now(), tempo: tempo.value, mar: mar.status === "fulfilled" ? mar.value : null };
+    // Não guarda resposta sem o mar: a próxima abertura deve tentar de novo.
+    if (novo.mar) try { localStorage.setItem(CHAVE, JSON.stringify(novo)); } catch { /* sem espaço ou modo privado */ }
+    return montar(novo, false);
+  }
+
+  Object.assign(BS, { carregar, combinar, montarUrl, VARS_TEMPO, VARS_MAR, URL_TEMPO, URL_MAR, VALIDADE_MS });
+})(typeof globalThis !== "undefined" ? globalThis : window);

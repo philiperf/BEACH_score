@@ -1,0 +1,23 @@
+name: Atualizar balneabilidade
+on:
+  schedule:
+    - cron: "17 22 * * *" # todo dia às 19h17 de Brasília; só gera commit se algum laudo mudou
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/balneabilidade.mjs
+      - run: npm test
+      - run: |
+          git diff --quiet -- data && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Atualiza laudos de balneabilidade" -- data
+          git push

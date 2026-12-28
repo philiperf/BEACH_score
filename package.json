@@ -1,0 +1,10 @@
+{
+  "name": "beach-score",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "start": "python3 -m http.server 8080",
+    "test": "node --test",
+    "balneabilidade": "node scripts/balneabilidade.mjs"
+  }
+}
