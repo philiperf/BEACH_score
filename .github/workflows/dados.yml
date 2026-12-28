@@ -26,7 +26,7 @@ jobs:
         continue-on-error: true
       - run: node scripts/balneabilidade.mjs
         id: laudos
-        if: github.event.schedule != '23 * * * *' # laudo não muda de hora em hora
+        if: "!endsWith(github.event.schedule, ' * * * *')" # pula no horário de toda hora, seja qual for o minuto
         continue-on-error: true
       - run: npm test
       - name: Gravar e publicar
