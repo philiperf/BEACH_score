@@ -9,6 +9,7 @@ require("../js/sol.js");
 require("../data/movimento.js");
 require("../js/score.js");
 require("../js/dados.js");
+require("../js/dia.js");
 require("../js/mapa.js");
 const BS = globalThis.BeachScore;
 
@@ -302,4 +303,93 @@ test("oeste: baía calma, com pouca areia, não vence praia boa de mar aberto", 
   const semLaudo = daIlha("garcia");
   assert.ok(semLaudo.categorias.mar.nota <= 6.5);
   assert.ok(semLaudo.alertas.some((a) => /sem análise/.test(a.texto)));
+});
+
+// Dia inteiro com o mesmo tempo bom, para testar só a escolha.
+const DIA = em("2027-01-10T00:00:00");
+const horasDoDia = (muda = () => ({})) => (i) => Array.from({ length: 24 }, (_, k) => BS.horaNaPraia(BS.PRAIAS[i], { ...HORA_BOA, t: DIA + k * 3600, dia: k >= 5 && k < 19, ...muda(k, BS.PRAIAS[i]) }));
+const planejar = (opcoes, muda) => BS.montarDia({
+  dia: DIA, de: 9, ate: 20, horasDe: horasDoDia(muda), notaDe: (i, h) => BS.avaliar(BS.PRAIAS[i], BS.agregar(h), "geral"), ...opcoes,
+});
+
+test("meu dia: praia, almoço, praia e pôr do sol, em ordem e sem sobrepor", () => {
+  const planos = planejar({});
+  assert.equal(planos.length, 3);
+  assert.equal(new Set(planos.map((p) => p.paradas[0].praia.id)).size, 3);
+  for (const { paradas } of planos) {
+    assert.deepEqual(paradas.map((p) => p.tipo), ["praia", "almoco", "praia", "sol"]);
+    for (let k = 1; k < paradas.length; k++) assert.ok(paradas[k].de >= paradas[k - 1].ate);
+    assert.ok(!["cafe", "noite"].includes(paradas[1].rest.cat) && !paradas[1].rest.barco);
+  }
+});
+
+test("meu dia: respeita horário, preço e hora atual", () => {
+  const tipos = (o) => planejar(o)[0].paradas.map((p) => p.tipo);
+  assert.deepEqual(tipos({ de: 8, ate: 11 }), ["praia"]);
+  assert.deepEqual(tipos({ de: 15, ate: 20 }), ["praia", "sol"]);
+  assert.deepEqual(planejar({ de: 12, ate: 12 }), []);
+  assert.deepEqual(planejar({ agora: DIA + 21 * 3600 }), []);
+  assert.ok(planejar({ agora: DIA + 10.5 * 3600 })[0].paradas[0].de >= DIA + 10.5 * 3600);
+  for (const { paradas } of planejar({ preco: "$$" })) for (const p of paradas) if (p.rest) assert.ok(["$", "$$"].includes(p.rest.preco));
+  for (const { paradas } of planejar({ de: 9, ate: 12 })) assert.ok(paradas.every((p) => p.praia.acesso === "facil")); // trilha não cabe
+});
+
+test("meu dia: sem pôr do sol quando o céu está encoberto", () => {
+  const { paradas } = planejar({}, () => ({ nuvens: 100 }))[0];
+  assert.ok(paradas.every((p) => p.tipo !== "sol"));
+  assert.ok(paradas[paradas.length - 1].ate > DIA + 18.5 * 3600); // aproveita a praia até o sol se pôr
+});
+
+test("meu dia: troca de praia quando a manhã é boa em um lado e a tarde em outro", () => {
+  const [p] = planejar({}, (k, praia) => ({ chuvaProb: (praia.regiao === "Norte") === (k < 13) ? 0 : 95, chuvaMm: (praia.regiao === "Norte") === (k < 13) ? 0 : 3 }));
+  const praias = p.paradas.filter((x) => x.tipo === "praia").map((x) => x.praia.regiao === "Norte");
+  assert.deepEqual(praias, [true, false]);
+});
+
+test("restaurantes: categoria e bairro existem", () => {
+  for (const r of BS.RESTAURANTES) assert.ok(BS.CATEGORIAS_RESTAURANTE[r.cat] && BS.BAIRROS[r.bairro], r.nome);
+});
+
+test("previsão gravada: usa o arquivo recente, consulta direto se envelheceu e recusa outra lista de praias", async () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const cru = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/previsao.json"), "utf8"));
+  assert.deepEqual(cru.ids, BS.PRAIAS.map((p) => p.id));
+  const original = globalThis.fetch;
+  const buscas = [];
+  const simular = (arquivo, direto) => {
+    buscas.length = 0;
+    globalThis.fetch = async (url) => {
+      buscas.push(String(url));
+      const externo = String(url).startsWith("https://");
+      if (externo && !direto) return { ok: false, status: 429, json: async () => ({ reason: "limite" }) };
+      return { ok: true, status: 200, json: async () => (!externo ? arquivo : String(url).includes("marine") ? cru.mar : cru.tempo) };
+    };
+  };
+  try {
+    simular({ ...cru, quando: Date.now() - 3600e3 }, true);
+    assert.equal((await BS.carregar()).velho, false);
+    assert.equal(buscas.length, 1);
+    const velha = { ...cru, quando: Date.now() - 30 * 3600e3 };
+    simular(velha, true);
+    assert.ok(Date.now() - (await BS.carregar()).quando < 5000);
+    simular(velha, false);
+    assert.equal((await BS.carregar()).velho, true);
+    simular({ ...cru, quando: Date.now(), ids: cru.ids.slice(1) }, false);
+    await assert.rejects(BS.carregar());
+  } finally { globalThis.fetch = original; }
+});
+
+test("segurança: política ativa, sem código embutido, sem dados pessoais e actions fixadas", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const ler = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const html = ler("index.html");
+  const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.ok(/script-src 'self';/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe/.test(csp));
+  assert.ok(!/<script(?![^>]*src=)|\son\w+=|\sstyle=/.test(html));
+  for (const f of fs.readdirSync(path.join(__dirname, "../js"))) assert.ok(!/\.innerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(ler(`js/${f}`)), f);
+  for (const [, ref] of ler(".github/workflows/dados.yml").matchAll(/uses: \S+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/);
+  // Só o endereço genérico do robô pode aparecer.
+  for (const f of ["index.html", "README.md", "sw.js", ...["js", "data", "scripts"].flatMap((d) => fs.readdirSync(path.join(__dirname, "..", d)).map((x) => `${d}/${x}`))]) {
+    assert.ok(!/[\w.+-]+@(gmail|hotmail|outlook|yahoo|icloud)\./i.test(ler(f)), f);
+  }
 });

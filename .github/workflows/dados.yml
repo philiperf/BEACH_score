@@ -1,0 +1,45 @@
+name: Atualizar previsão e balneabilidade
+on:
+  schedule:
+    # 5h17 e 12h17 de Brasília. O GitHub pode atrasar alguns minutos.
+    - cron: "17 8 * * *"
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: atualizar-dados
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # gravar os dados na main
+      pages: write # pedir a publicação do site
+    steps:
+      # Fixadas pelo commit: uma tag pode ser trocada por quem invadir o repositório da action.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # Se uma fonte falhar, a outra ainda é publicada.
+      - run: node scripts/previsao.mjs
+        id: previsao
+        continue-on-error: true
+      - run: node scripts/balneabilidade.mjs
+        id: laudos
+        continue-on-error: true
+      - run: npm test
+      - name: Gravar e publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- data && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Atualiza previsão e balneabilidade" -- data
+          git pull --rebase --quiet
+          git push
+          # Push feito pelo próprio Actions não refaz o site: pede a publicação.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+      - name: Avisar se alguma fonte falhou
+        if: steps.previsao.outcome == 'failure' || steps.laudos.outcome == 'failure'
+        run: exit 1

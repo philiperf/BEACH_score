@@ -1,4 +1,7 @@
-/* Busca na Open-Meteo (tempo e mar), com cache local de 15 min. Sem chave de API. */
+/*
+ * Previsão de tempo e mar. O site lê data/previsao.json, gravada 2 vezes por dia pela Action (scripts/previsao.mjs).
+ * Só se esse arquivo faltar ou envelhecer é que o navegador consulta a Open-Meteo direto. Sem chave de API.
+ */
 (function (raiz) {
   const BS = (raiz.BeachScore = raiz.BeachScore || {});
 
@@ -6,8 +9,10 @@
   const URL_MAR = "https://marine-api.open-meteo.com/v1/marine";
   const DIAS = 7;
   const DIAS_PASSADOS = 2; // para somar a chuva que caiu antes da visita
-  const CHAVE = "beachscore:dados:v2";
-  const VALIDADE_MS = 15 * 60 * 1000;
+  const CHAVE = "beachscore:dados:v3";
+  const ARQUIVO = "data/previsao.json";
+  const VELHA_MS = 20 * 3600 * 1000; // maior intervalo normal entre gravações: 17 h, mais o atraso da Action
+  const VALIDADE_MS = 12 * 3600 * 1000; // cache da consulta direta: no máximo 2 por dia por aparelho
 
   const VARS_TEMPO = [
     "temperature_2m", "apparent_temperature", "relative_humidity_2m", "precipitation_probability",
@@ -110,35 +115,47 @@
       buscarJson(montarUrl(URL_MAR, ids.map((id) => BS.PONTOS_MAR[id]), VARS_MAR, { cell_selection: "sea" })),
     ]);
     if (tempo.status === "rejected") throw tempo.reason;
-    return { quando: Date.now(), tempo: tempo.value, mar: mar.status === "fulfilled" ? mar.value : null };
+    return { quando: Date.now(), ids: BS.PRAIAS.map((p) => p.id), tempo: tempo.value, mar: mar.status === "fulfilled" ? mar.value : null };
   }
 
+  /** A previsão só serve se for das mesmas praias, na mesma ordem. */
+  const serve = (c) => !!c && Array.isArray(c.tempo) && Array.isArray(c.ids) && c.ids.join() === BS.PRAIAS.map((p) => p.id).join();
   function lerCache() {
     try {
       const c = JSON.parse(localStorage.getItem(CHAVE));
-      return c && c.tempo && c.tempo.length === BS.PRAIAS.length ? c : null;
+      return serve(c) ? c : null;
     } catch { return null; }
+  }
+  async function lerArquivo() {
+    try {
+      const r = await fetch(ARQUIVO, { cache: "no-cache" });
+      const c = r.ok ? await r.json() : null;
+      return serve(c) ? c : null;
+    } catch { return null; } // sem rede, ou página aberta com dois cliques
   }
 
   /**
    * Devolve {horas: [[...] por praia], quando: ms, velho: bool, semMar: bool}.
-   * Se a rede falhar e houver cache, usa o cache e marca velho = true.
+   * velho = a previsão passou da idade normal e não deu para buscar outra.
    */
-  async function carregar(forcar) {
+  async function carregar() {
     const ids = Object.keys(BS.PONTOS_MAR);
-    const cache = lerCache();
     const montar = (c, velho) => ({
       horas: combinar(BS.PRAIAS, c.tempo, ids, c.mar), quando: c.quando, velho, semMar: !c.mar,
     });
-    // Cópia com a previsão gravada (scripts/artefato.mjs), para onde a página não pode acessar a internet.
-    if (BS.PREVISAO_GRAVADA) return montar(await (await fetch(BS.PREVISAO_GRAVADA)).json(), false);
-    if (cache && !forcar && Date.now() - cache.quando < VALIDADE_MS) return montar(cache, false);
+    const idade = (c) => Date.now() - c.quando;
+    const arquivo = await lerArquivo();
+    // PREVISAO_GRAVADA: cópia para hospedagem sem acesso à internet (scripts/artefato.mjs).
+    if (arquivo && (BS.PREVISAO_GRAVADA || idade(arquivo) < VELHA_MS)) return montar(arquivo, false);
+    const cache = lerCache();
+    if (cache && idade(cache) < VALIDADE_MS) return montar(cache, false);
 
     let novo;
     try {
       novo = await baixar();
     } catch (e) {
-      if (cache) return montar(cache, true);
+      const reserva = [arquivo, cache].filter(Boolean).sort((a, b) => b.quando - a.quando)[0];
+      if (reserva) return montar(reserva, true);
       throw e;
     }
     // Não guarda resposta sem o mar: a próxima abertura deve tentar de novo.

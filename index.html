@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="color-scheme" content="light dark">
   <title>Beach Score: a melhor praia de Floripa agora</title>
   <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em clima, mar, atrações, acesso e lotação.">
@@ -27,7 +28,6 @@
     </div>
     <div class="atualizacao">
       <span id="atualizado" role="status">Carregando previsão…</span>
-      <button type="button" id="atualizar">Atualizar</button>
     </div>
   </header>
 
@@ -90,6 +90,8 @@
     <label id="campo-raio" hidden><span class="oculto">Distância máxima</span>
       <select id="raio"><option value="5">Até 5 km</option><option value="10">Até 10 km</option><option value="20">Até 20 km</option><option value="0">Qualquer distância</option></select>
     </label>
+    <a class="botao" href="#meu-dia">Meu dia</a>
+    <a class="botao" href="#comparar">Comparar</a>
     <button type="button" id="so-favoritas" aria-pressed="false">★ Favoritas</button>
     <button type="button" id="instalar" hidden>Instalar no celular</button>
     <span class="apoio" id="recado-perto" role="status">“Perto de mim” usa sua localização só neste aparelho, para calcular distâncias.</span>
@@ -128,6 +130,31 @@
         <button type="button" id="ver-todas" class="secundario" hidden></button>
       </section>
     </div>
+
+    <section aria-labelledby="t-dia" class="cartao" id="meu-dia">
+      <h2 id="t-dia">Meu dia</h2>
+      <p class="apoio">Diga quando você está livre. O roteiro junta praia, almoço e pôr do sol, com pouco deslocamento.</p>
+      <form id="form-dia" class="form-dia" aria-labelledby="t-dia">
+        <label class="campo">Dia <select name="dia" required></select></label>
+        <label class="campo">Das <select name="de"></select></label>
+        <label class="campo">Até <select name="ate"></select></label>
+        <label class="campo">Almoço por pessoa
+          <select name="preco"><option value="">Qualquer preço</option><option value="$">Até R$ 50</option><option value="$$">Até R$ 100</option><option value="$$$">Até R$ 150</option></select>
+        </label>
+        <button type="submit" class="principal">Montar meu dia</button>
+      </form>
+      <div id="roteiro" aria-live="polite"></div>
+      <details id="curadoria">
+        <summary>Todos os restaurantes escolhidos (<span id="n-curadoria"></span>)</summary>
+        <label class="campo">Tipo <select id="tipo-restaurante"><option value="">Todos</option></select></label>
+        <ul class="rest" id="lista-curadoria"></ul>
+      </details>
+    </section>
+
+    <section aria-labelledby="t-comparar" class="cartao" id="comparar">
+      <h2 id="t-comparar">Comparar praias</h2>
+      <div id="comparacao"></div>
+    </section>
 
     <section aria-labelledby="t-sol" class="cartao" id="por-do-sol">
       <h2 id="t-sol">Pôr do sol</h2>
@@ -174,6 +201,7 @@
   <script src="js/sol.js"></script>
   <script src="js/score.js"></script>
   <script src="js/dados.js"></script>
+  <script src="js/dia.js"></script>
   <script src="js/mapa.js"></script>
   <script src="js/app.js"></script>
 </body>

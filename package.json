@@ -5,6 +5,7 @@
   "scripts": {
     "start": "python3 -m http.server 8080",
     "test": "node --test",
+    "previsao": "node scripts/previsao.mjs",
     "balneabilidade": "node scripts/balneabilidade.mjs"
   }
 }

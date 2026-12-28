@@ -63,6 +63,8 @@
     aberta: null, // id da praia no diálogo
     eu: null, // {lat, lon} de quem usa; nunca é gravado nem enviado
     raio: 10, // km; 0 = qualquer distância
+    comparar: null, // [id, id]; null = as duas melhores
+    planos: null, plano: 0, // roteiros de "Meu dia"
     recado: "", // aviso de link compartilhado
   };
   function lerPref() {
@@ -425,6 +427,7 @@
       navigator.share
         ? h("button", { type: "button", onclick: () => navigator.share({ title: praia.nome, text: texto, url: link }).catch((e) => { if (e.name !== "AbortError") copiar(); }) }, "Compartilhar")
         : h("button", { type: "button", onclick: copiar }, "Copiar link"),
+      h("button", { type: "button", onclick: () => compararCom(praia.id) }, "Comparar"),
       status);
   }
   /** Abre a praia e o horário de um link compartilhado (#praia=mole&t=...). */
@@ -448,6 +451,135 @@
       recalcular();
     }
     abrir(praia.id);
+  }
+
+  // ---------- comparar ----------
+  function compararCom(id) {
+    const outra = ordenadas(estado.sel).find((x) => x.praia.id !== id);
+    estado.comparar = [id, outra ? outra.praia.id : BS.PRAIAS.find((p) => p.id !== id).id];
+    $("detalhe").close();
+    desenharComparacao(ordenadas(estado.sel));
+    $("comparar").scrollIntoView({ block: "start" });
+    $("comparacao").querySelectorAll("select")[1].focus({ preventScroll: true });
+  }
+  function desenharComparacao(lista) {
+    const ids = estado.comparar || lista.slice(0, 2).map((x) => x.praia.id);
+    if (ids.length < 2) { $("comparar").hidden = true; return; }
+    $("comparar").hidden = false;
+    const lados = ids.map((id) => {
+      const i = BS.PRAIAS.findIndex((p) => p.id === id), praia = BS.PRAIAS[i], r = estado.notas[i][estado.sel];
+      const melhor = estado.notas[i].reduce((m, x, k, a) => (x && (!a[m] || x.base > a[m].base) ? k : m), 0);
+      return { praia, r, melhor, linhas: r && linhasFatores(praia, r.valores, r.acesso) };
+    });
+    const nota = (nome, f) => ({ nome, celulas: lados.map(({ r }) => { const n = r && f(r); return { texto: temNumero(n) ? num(n, 1) : "–", vale: temNumero(n) ? n * 10 : null }; }), folga: 0.5 });
+    const fator = (id) => ({ nome: BS.FATORES[id], folga: 5, celulas: lados.map(({ r, linhas }) => {
+      const f = r && r.fatores.find((x) => x.id === id);
+      return { texto: r ? linhas[id][0] : "–", vale: f && f.sub !== null ? f.sub : null };
+    }) });
+    const linhas = [
+      nota("Nota final", (r) => r.nota), ...Object.entries(BS.CATEGORIAS).map(([id, nome]) => nota(nome, (r) => r.categorias[id].nota)),
+      ...["ondas", "vento", "agua", "limpeza", "areia", "lotacao", "transito", "vagas", "restaurantes"].map(fator),
+      { nome: "Melhor horário", folga: 0, celulas: lados.map(({ praia, melhor }) => {
+        const x = estado.notas[BS.PRAIAS.indexOf(praia)][melhor];
+        return { texto: x ? `${rotuloCompleto(estado.intervalos[melhor])} (${textoNota(x)})` : "–", vale: null };
+      }) },
+      estado.eu && { nome: "Distância de você", folga: 5, celulas: lados.map(({ praia }) => ({ texto: textoKm(distancia(praia)), vale: -10 * distancia(praia) })) },
+    ].filter(Boolean);
+    const vence = ({ celulas: [a, b], folga }) => (a.vale === null || b.vale === null || Math.abs(a.vale - b.vale) < folga ? -1 : a.vale > b.vale ? 0 : 1);
+
+    const [a, b] = lados;
+    let resumo = "";
+    if (a.r && b.r) {
+      const [x, y] = a.r.nota >= b.r.nota ? [a, b] : [b, a], dif = x.r.nota - y.r.nota;
+      const motivo = Object.values(x.r.categorias).map((c) => ({ nome: c.nome, d: ((c.nota ?? 0) - (y.r.categorias[c.id].nota ?? 0)) * c.peso })).sort((p, q) => q.d - p.d)[0];
+      resumo = dif < 0.1 ? "Empate na nota final." : `${x.praia.nome} fica ${num(dif, 1)} à frente${motivo.d > 0 ? `, principalmente por ${motivo.nome.toLowerCase()}` : ""}.`;
+    }
+    const escolha = (k) => h("select", { "aria-label": k ? "Segunda praia" : "Primeira praia", onchange: (e) => {
+      const novo = [...ids];
+      if (novo[1 - k] === e.target.value) novo[1 - k] = ids[k]; // escolheu a mesma: troca de lado
+      novo[k] = e.target.value;
+      estado.comparar = novo;
+      desenharComparacao(lista);
+      $("comparacao").querySelectorAll("select")[k].focus({ preventScroll: true });
+    } }, [...BS.PRAIAS].sort((p, q) => p.nome.localeCompare(q.nome, "pt-BR")).map((p) => h("option", { value: p.id, selected: p.id === ids[k] }, p.nome)));
+    $("comparacao").replaceChildren(
+      h("p", { style: { marginBottom: "10px" } }, h("b", {}, `${rotuloCompleto(estado.intervalos[estado.sel])}. `), resumo),
+      h("table", { class: "comparar" },
+        h("thead", {}, h("tr", {}, h("td", {}), [0, 1].map((k) => h("th", { scope: "col" }, h("span", { class: "campo" }, escolha(k)))))),
+        h("tbody", {}, linhas.map((l) => {
+          const v = vence(l);
+          return h("tr", {}, h("th", { scope: "row" }, l.nome), l.celulas.map((c, k) => h("td", { class: k === v ? "ganha" : "" }, k === v ? h("span", { role: "img", "aria-label": "melhor: " }, "✓ ") : null, c.texto)));
+        }))));
+  }
+
+  // ---------- meu dia ----------
+  const meiaNoite = (t) => Math.floor((t - 3 * 3600) / 86400) * 86400 + 3 * 3600; // a ilha é UTC-3 o ano todo
+  const mapaDe = (r) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.nome}, ${r.bairro}, Florianópolis`)}`;
+  function prepararDia() {
+    const f = $("form-dia").elements;
+    const horas = estado.dados.horas[0], agora = Date.now() / 1000;
+    const dias = [];
+    for (let d = meiaNoite(agora); d + 20 * 3600 <= horas[horas.length - 1].t && dias.length < 7; d += 86400) dias.push(d);
+    const antes = Number(f.dia.value);
+    f.dia.replaceChildren(...dias.map((d) => h("option", { value: d }, nomeDia(d + 43200))));
+    // Depois das 15h já não cabe um roteiro inteiro hoje.
+    f.dia.value = dias.includes(antes) ? antes : dias[agora > dias[0] + 15 * 3600 ? 1 : 0] || dias[0];
+    if (f.de.options.length) return;
+    const opcao = (x) => h("option", { value: x }, `${x}h`);
+    f.de.append(...Array.from({ length: 13 }, (_, k) => opcao(k + 6)));
+    f.ate.append(...Array.from({ length: 14 }, (_, k) => opcao(k + 8)));
+    f.de.value = 9;
+    f.ate.value = 20;
+  }
+  function montarDia() {
+    const f = $("form-dia").elements, { dados, pref } = estado;
+    estado.planos = BS.montarDia({
+      dia: Number(f.dia.value), de: Number(f.de.value), ate: Number(f.ate.value), preco: f.preco.value, agora: Date.now() / 1000, eu: estado.eu,
+      horasDe: (i) => dados.horas[i],
+      notaDe: (i, horas) => BS.avaliar(BS.PRAIAS[i], BS.agregar(horas), pref.perfil, pref.pesos, pref.movimento),
+    });
+    estado.plano = 0;
+    desenharRoteiro();
+    desenharCuradoria();
+  }
+  function desenharRoteiro() {
+    const { planos, plano } = estado;
+    if (!planos) return;
+    if (!planos.length) { $("roteiro").replaceChildren(h("p", { style: { marginTop: "12px" } }, "Não cabe um roteiro nesse horário. Escolha pelo menos uma hora livre com sol, ainda por vir.")); return; }
+    const { paradas, km, nota } = planos[plano];
+    const f = $("form-dia").elements;
+    const semSol = !paradas.some((p) => p.tipo === "sol") && BS.sol(-27.6, -48.5, Number(f.dia.value) + 43200).poe <= Number(f.dia.value) + Number(f.ate.value) * 3600;
+    const h2 = (t) => horario(t).replace("h00", "h");
+    const linha = {
+      praia: (p) => [selo("span", "n", { texto: num(p.r.nota, 1), cor: p.r.nota }), h("span", {}, h("b", {}, p.praia.nome), h("small", {}, `${medidas(p.r.valores)}${p.r.alertas.length ? `. ⚠ ${p.r.alertas[0].texto}` : ""}`))],
+      almoco: (p) => [h("span", { class: "n", role: "img", "aria-label": "Almoço" }, "🍽"), h("span", {}, h("b", {}, h("a", { href: mapaDe(p.rest), target: "_blank", rel: "noopener" }, p.rest.nome)), h("small", {}, [`Almoço. ${p.rest.tipo}`, p.rest.bairro, p.rest.preco].filter(Boolean).join(" · ")))],
+      sol: (p) => [h("span", { class: "n", role: "img", "aria-label": "Pôr do sol" }, "🌅"), h("span", {}, h("b", {}, `Pôr do sol: ${p.praia.nome}`), h("small", {}, `Às ${horario(p.poe)}. ${num(p.nuvens)}% de nuvens`))],
+    };
+    const quando = (p) => (p.tipo === "sol" ? h2(p.de) : `${h2(p.de)}–${h2(p.ate)}`);
+    const pontos = paradas.map((p) => (p.tipo === "almoco" ? `${p.rest.nome}, ${p.rest.bairro}, Florianópolis` : `${p.praia.lat},${p.praia.lon}`)).filter((x, k, a) => x !== a[k - 1]);
+    const rota = `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(pontos[pontos.length - 1])}${pontos.length > 1 ? `&waypoints=${encodeURIComponent(pontos.slice(0, -1).join("|"))}` : ""}`;
+    const dia = nomeDia(paradas[0].de);
+    const texto = [`Roteiro de ${F_DIA.format(paradas[0].de * 1000)}:`, ...paradas.map((p) => `${quando(p)} ${p.tipo === "praia" ? `${p.praia.nome} (nota ${num(p.r.nota, 1)})` : p.tipo === "almoco" ? `Almoço: ${p.rest.nome}, ${p.rest.bairro}` : `Pôr do sol: ${p.praia.nome}, às ${horario(p.poe)}`}`), rota].join("\n");
+    $("roteiro").replaceChildren(
+      h("ol", { class: "roteiro" }, paradas.map((p) => h("li", {}, h("time", {}, quando(p)), linha[p.tipo](p)))),
+      h("p", { class: "apoio", style: { margin: "4px 0 0" } }, `${dia}, cerca de ${num(km)} km em linha reta${estado.eu ? " a partir de você" : ""}. ${nota < 5 ? "O tempo ou o mar não ajudam nesse horário. " : ""}${semSol ? "O pôr do sol ficou de fora: o céu deve estar encoberto. " : ""}Confirme se o restaurante abre: o app não sabe os horários.`),
+      h("div", { class: "acoes" },
+        planos.length > 1 ? h("button", { type: "button", onclick: () => { estado.plano = (plano + 1) % planos.length; desenharRoteiro(); desenharCuradoria(); } }, `Outra opção (${plano + 1} de ${planos.length})`) : null,
+        h("a", { class: "botao", href: rota, target: "_blank", rel: "noopener" }, "Rota no Google Maps"),
+        h("a", { class: "botao", href: `https://wa.me/?text=${encodeURIComponent(texto)}`, target: "_blank", rel: "noopener" }, "Enviar no WhatsApp")));
+  }
+  /** Lista completa: perto da primeira praia do roteiro, ou por nome quando não há roteiro. */
+  function desenharCuradoria() {
+    const tipo = $("tipo-restaurante").value;
+    const plano = estado.planos && estado.planos[estado.plano];
+    const base = plano ? plano.paradas.find((p) => p.tipo === "praia").praia : null;
+    const lista = BS.RESTAURANTES.filter((r) => !tipo || r.cat === tipo)
+      .map((r) => ({ r, km: base ? BS.distanciaKm(base.lat, base.lon, ...BS.BAIRROS[r.bairro]) : null }))
+      .sort((a, b) => (base ? a.km - b.km : 0) || a.r.nome.localeCompare(b.r.nome, "pt-BR"));
+    $("n-curadoria").textContent = BS.RESTAURANTES.length;
+    $("lista-curadoria").replaceChildren(...lista.map(({ r, km }) => h("li", {},
+      h("span", {}, h("a", { href: mapaDe(r), target: "_blank", rel: "noopener" }, r.nome), h("small", {}, [BS.CATEGORIAS_RESTAURANTE[r.cat], r.tipo, r.barco && "só de barco ou trilha", r.aval].filter(Boolean).join(". "))),
+      h("span", {}, r.preco, h("small", {}, km === null ? r.bairro : `${r.bairro}, ~${num(km)} km de ${base.nome}`)))));
   }
 
   // ---------- pôr do sol ----------
@@ -490,9 +622,8 @@
     const atracao = (a) => h("li", {},
       h("span", {}, h("a", { href: a.url, target: "_blank", rel: "noopener" }, a.nome), h("small", {}, `${votos(a.google, "Google")}${a.ressalva ? `. ${a.ressalva}` : ""}`)),
       h("span", {}, a.km < 1 ? "bem perto" : `~${num(a.km)} km`));
-    const link = (r) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.nome}, ${r.bairro}, Florianópolis`)}`;
     const linha = (r) => h("li", {},
-      h("span", {}, h("a", { href: link(r), target: "_blank", rel: "noopener" }, r.nome), h("small", {}, `${r.tipo}${r.vista ? ". Vale mais pela vista" : ""}${r.aval ? `. ${r.aval}` : ""}`)),
+      h("span", {}, h("a", { href: mapaDe(r), target: "_blank", rel: "noopener" }, r.nome), h("small", {}, `${r.tipo}${r.vista ? ". Vale mais pela vista" : ""}${r.aval ? `. ${r.aval}` : ""}`)),
       h("span", {}, r.preco, h("small", {}, `${r.bairro}, ${r.km < 1 ? "bem perto" : `~${num(r.km)} km`}`)));
     return h("section", {},
       h("h2", {}, "O que fazer"),
@@ -639,6 +770,7 @@
     desenharDestaque(lista);
     desenharRanking(lista);
     desenharMapa(lista);
+    desenharComparacao(lista);
     desenharSol();
     desenharGrade(lista);
     if ($("detalhe").open) desenharDialogo();
@@ -663,13 +795,14 @@
     const d = estado.dados;
     if (!estado.intervalos.length) {
       $("conteudo").hidden = true;
-      avisar(BS.PREVISAO_GRAVADA ? "A previsão desta cópia já venceu. Peça uma versão nova a quem compartilhou." : "A previsão salva neste aparelho já venceu. Conecte-se à internet e toque em Atualizar.", true);
+      avisar(BS.PREVISAO_GRAVADA ? "A previsão desta cópia já venceu. Peça uma versão nova a quem compartilhou." : "A previsão salva neste aparelho já venceu. Conecte-se à internet e abra a página de novo.", true);
       return;
     }
     $("conteudo").hidden = false;
+    prepararDia();
     const avisos = estado.recado ? [estado.recado] : [];
     estado.recado = "";
-    if (d.velho) avisos.push(`Sem conexão com a previsão. Mostrando os dados salvos às ${F_RELOGIO.format(d.quando)}.`);
+    if (d.velho) avisos.push(`Não consegui uma previsão nova. Mostrando a de ${F_CURTA.format(d.quando)}.`);
     if (d.semMar) avisos.push("A previsão do mar não respondeu. As notas estão sem ondas e sem temperatura da água, use com cautela.");
     if (!estado.intervalos[0].agora) avisos.push(`Agora está escuro na ilha, então a lista começa em: ${rotuloCompleto(estado.intervalos[0]).toLowerCase()}.`);
     avisar(avisos.join(" "), d.velho || d.semMar);
@@ -677,24 +810,21 @@
   }
 
   let carregando = false;
-  async function atualizar(forcar) {
+  async function atualizar() {
     if (carregando) return;
     carregando = true;
-    $("atualizar").disabled = true;
-    $("conteudo").setAttribute("aria-busy", "true");
+    if (!estado.dados) $("conteudo").setAttribute("aria-busy", "true");
     try {
-      estado.dados = await BS.carregar(forcar);
-      $("atualizado").textContent = BS.PREVISAO_GRAVADA ? `Previsão de ${F_CURTA.format(estado.dados.quando)}`
-        : `Atualizado às ${F_RELOGIO.format(estado.dados.quando)}`;
+      estado.dados = await BS.carregar();
+      $("atualizado").textContent = `Previsão de ${F_CURTA.format(estado.dados.quando)}${BS.PREVISAO_GRAVADA ? "" : ". Renovada 2 vezes por dia"}`;
       recalcular();
     } catch (e) {
       console.error(e);
       $("atualizado").textContent = "Sem dados";
       if (!estado.dados) $("conteudo").hidden = true;
-      avisar("Não foi possível buscar a previsão na Open-Meteo. Verifique a conexão e toque em Atualizar.", true);
+      avisar("Não foi possível carregar a previsão. Verifique a conexão e abra a página de novo.", true);
     } finally {
       carregando = false;
-      $("atualizar").disabled = false;
       $("conteudo").setAttribute("aria-busy", "false");
     }
   }
@@ -723,7 +853,6 @@
     f.regiao.append(...opcoes([...new Set(BS.PRAIAS.map((p) => p.regiao))].map((r) => [r, r])));
     f.foco.append(...opcoes(Object.entries(BS.FOCOS)));
     const SIMPLES = ["perfil", "passo", "horizonte", "regiao", "foco", "modo", "movimento"];
-    $("atualizar").hidden = !!BS.PREVISAO_GRAVADA;
     for (const k of SIMPLES) f[k].value = estado.pref[k];
     f.facil.checked = estado.pref.facil;
     mostrarPesos();
@@ -744,7 +873,6 @@
       aplicar(pref);
     });
     $("pesos-padrao").addEventListener("click", () => aplicar(Object.assign({}, estado.pref, { pesos: null })));
-    $("atualizar").addEventListener("click", () => atualizar(true));
     $("ver-todas").addEventListener("click", () => { estado.todas = !estado.todas; desenharRanking(ordenadas(estado.sel)); });
     $("grade").addEventListener("click", (e) => {
       const td = e.target.closest("td[data-p]");
@@ -781,6 +909,11 @@
       mudarMapa({ camada: opcoesMapa.camada.value, ruas: opcoesMapa.ruas.checked });
     });
     $("animar").addEventListener("click", () => mudarMapa({ animado: !estado.pref.animado }));
+
+    $("form-dia").addEventListener("submit", (e) => { e.preventDefault(); if (estado.dados) montarDia(); });
+    $("tipo-restaurante").append(...opcoes(Object.entries(BS.CATEGORIAS_RESTAURANTE)));
+    $("tipo-restaurante").addEventListener("change", desenharCuradoria);
+    desenharCuradoria();
 
     // Atalhos: favoritas, perto de mim e instalação.
     const marcar = (id, ligado) => $(id).setAttribute("aria-pressed", String(ligado));
@@ -835,9 +968,10 @@
 
     desenharMetodo();
     addEventListener("hashchange", () => { if (estado.dados) abrirDoLink(); });
-    atualizar(false).then(() => { if (estado.intervalos.length) abrirDoLink(); });
-    // Aba aberta: confere a cada 5 min; o cache de 15 min decide se vai à rede.
-    setInterval(() => { if (!document.hidden) atualizar(false); }, 5 * 60 * 1000);
+    atualizar().then(() => { if (estado.intervalos.length) abrirDoLink(); });
+    // Página aberta ou retomada: "agora" anda com o relógio, e uma previsão nova entra sozinha.
+    setInterval(() => { if (!document.hidden) atualizar(); }, 15 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && estado.dados) atualizar(); });
   }
   iniciar();
 })();

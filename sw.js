@@ -1,13 +1,13 @@
 /*
  * Abre o site sem sinal. Os arquivos vêm sempre da rede quando ela responde; a cópia guardada só entra
- * se a rede falhar ou demorar. Previsão (Open-Meteo) e ruas não passam por aqui: a previsão tem cache próprio em js/dados.js.
+ * se a rede falhar ou demorar. Só trata arquivos do próprio site: ruas e consultas diretas à Open-Meteo não passam por aqui.
  */
-const CACHE = "beachscore-v1";
+const CACHE = "beachscore-v2";
 const ESPERA_MS = 4000;
 const ARQUIVOS = [
   "./", "css/style.css", "vendor/leaflet/leaflet.css", "vendor/leaflet/leaflet.js",
-  "js/praias.js", "js/atracoes.js", "js/acesso.js", "js/sol.js", "js/score.js", "js/dados.js", "js/mapa.js", "js/app.js",
-  "data/balneabilidade.js", "data/restaurantes.js", "data/atracoes.js", "data/movimento.js",
+  "js/praias.js", "js/atracoes.js", "js/acesso.js", "js/sol.js", "js/score.js", "js/dados.js", "js/dia.js", "js/mapa.js", "js/app.js",
+  "data/balneabilidade.js", "data/restaurantes.js", "data/atracoes.js", "data/movimento.js", "data/previsao.json",
   "img/relevo-claro.webp", "img/relevo-escuro.webp", "manifest.webmanifest", "img/icone-192.png",
 ];
 

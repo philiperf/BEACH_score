@@ -10,8 +10,10 @@ Notas de 0 a 10 para as praias e lagoas da Ilha de Florianópolis, agora e nos p
 - Quatro notas por praia (clima, mar e areia, atrações, acesso e lotação), com pesos ajustáveis.
 - Foco de cada praia, atrações bem avaliadas, restaurantes próximos e rota no Waze ou Google Maps.
 - Três perfis: banho e areia, família com crianças e surf.
+- **Meu dia:** diz quando está livre e recebe praia, almoço e pôr do sol, com rota e texto para o WhatsApp.
+- **Comparar:** duas praias lado a lado, fator por fator.
 - Link de uma praia e horário para mandar no WhatsApp, favoritas, praias perto de você e melhores lugares para o pôr do sol.
-- Instala no celular e abre sem sinal, com a última previsão (`manifest.webmanifest` e `sw.js`). A localização é usada só no aparelho, nunca gravada nem enviada.
+- Instala no celular e abre sem sinal, com a última previsão (`manifest.webmanifest` e `sw.js`).
 
 ## Como abrir
 
@@ -25,11 +27,11 @@ Não precisa instalar nada nem ter chave de API.
 
 | Dado | Fonte | Atualização |
 |---|---|---|
-| Temperatura, sensação, chuva, nuvens, vento, pressão, UV | [Open-Meteo](https://open-meteo.com/) | Ao abrir a página (cache de 15 min) |
-| Ondas, maré e temperatura da água | [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) | Ao abrir a página (cache de 15 min) |
+| Temperatura, sensação, chuva, nuvens, vento, pressão, UV | [Open-Meteo](https://open-meteo.com/) | GitHub Action, 2 vezes por dia, em `data/previsao.json` |
+| Ondas, maré e temperatura da água | [Open-Meteo Marine](https://open-meteo.com/en/docs/marine-weather-api) | GitHub Action, 2 vezes por dia, em `data/previsao.json` |
 | Relevo do mapa | [Copernicus DEM](https://spacedata.copernicus.eu/), [ESA WorldCover](https://esa-worldcover.org/) e [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) | Imagem pronta em `img/`, refeita com `scripts/relevo.py` |
-| Balneabilidade | [IMA/SC](https://balneabilidade.ima.sc.gov.br/) | GitHub Action diária, que atualiza `data/balneabilidade.js` |
-| Restaurantes | Lista escolhida a dedo | À mão, em `data/restaurantes.js` |
+| Balneabilidade | [IMA/SC](https://balneabilidade.ima.sc.gov.br/) | A mesma Action, em `data/balneabilidade.js` |
+| Restaurantes e categorias | Lista escolhida a dedo | À mão, em `data/restaurantes.js` |
 | Atrações bem avaliadas | Votos do Google e Tripadvisor, via Wanderlog | À mão, em `data/atracoes.js` |
 | Foco, passeios, estrutura e faixa de areia | Avaliação editorial | À mão, em `js/atracoes.js` |
 | Procura, vagas e chegada de cada praia | Avaliação editorial | À mão, em `js/acesso.js` |
@@ -37,9 +39,17 @@ Não precisa instalar nada nem ter chave de API.
 | Avisos de estacionamento | Notícias com data e link; não mudam a nota | À mão, em `data/movimento.js` |
 | Nascer e pôr do sol | Fórmula da NOAA | Calculado na página, em `js/sol.js` |
 
-O uso gratuito da Open-Meteo é para fins não comerciais.
+A Action `.github/workflows/dados.yml` roda por volta de 5h17 e 12h17 (Brasília). Para rodar na hora: aba Actions, "Run workflow". No computador: `npm run previsao` e `npm run balneabilidade`.
 
-Para atualizar os laudos à mão: `npm run balneabilidade`.
+Se o arquivo da previsão tiver mais de 20 h, o navegador consulta a Open-Meteo direto, no máximo 2 vezes por dia por aparelho. O uso gratuito dela é só para fins não comerciais, até 10.000 consultas por dia; cada gravação gasta cerca de 57 (estimativa).
+
+## Segurança e privacidade
+
+- Sem cadastro, cookies, chaves de API, servidor ou estatística de visitas. Favoritas e ajustes ficam só no aparelho.
+- A localização é usada só no aparelho e não entra nos links.
+- A página só carrega código do próprio site (Content-Security-Policy no `index.html`). O mapa de ruas busca imagens no OpenStreetMap.
+- Dados de fora são conferidos antes de gravar e entram na página como texto, nunca como HTML.
+- As actions são fixadas pelo commit, e o robô só tem permissão para gravar os dados e publicar o site.
 
 ## Como a nota é calculada
 
@@ -80,7 +90,7 @@ Restaurantes contam pela proximidade (valem metade a cada 2,5 km, até 8 km). A 
 - O modelo de ondas tem células de vários quilômetros. A onda em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por um fator de exposição (`exposicao`) definido à mão, ainda não calibrado com observações.
 - O tempo também vem de poucas células para a ilha toda, então praias vizinhas costumam ter o mesmo tempo. O que mais as diferencia é onda, vento, qualidade da água e atrações.
 - Só há um restaurante no norte da ilha (Rocca, em Jurerê), o que baixa a nota de atrações de lá.
-- Trânsito em tempo real exigiria uma chave paga ou com cota (Google Routes, TomTom) e um servidor para não expor a chave.
+- Trânsito em tempo real exigiria uma chave paga ou com cota (Google Routes, TomTom); a TomTom cobre o Brasil. A chave ficaria em um segredo da Action, nunca na página.
 - Não há previsão gratuita de pólen para o Brasil.
 - Não há dados de correntes de retorno, águas-vivas, nem medição de lotação ou trânsito. Siga as bandeiras dos guarda-vidas.
 
