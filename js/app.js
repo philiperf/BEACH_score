@@ -16,7 +16,7 @@
       else if (k === "style") Object.assign(el.style, v);
       else el.setAttribute(k, v === true ? "" : v);
     }
-    el.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false));
+    el.append(...filhos.flat(Infinity).filter((f) => f !== null && f !== undefined && f !== false));
     return el;
   }
   const num = (v, casas = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -46,7 +46,10 @@
 
   // ---------- estado ----------
   const estado = {
-    pref: Object.assign({ perfil: "geral", passo: 2, horizonte: 48, regiao: "mar", facil: false }, lerPref()),
+    pref: Object.assign({
+      perfil: "geral", passo: 2, horizonte: 48, regiao: "mar", facil: false, foco: "", modo: "nota",
+      pesos: null, // {clima, mar, atracoes}; null = pesos do perfil
+    }, lerPref()),
     dados: null,
     intervalos: [],
     notas: [], // notas[praia][intervalo]
@@ -62,30 +65,67 @@
   }
 
   const visiveis = () => BS.PRAIAS.map((praia, i) => ({ praia, i }))
-    .filter(({ praia }) => (estado.pref.regiao === "mar" ? !praia.baia : !estado.pref.regiao || praia.regiao === estado.pref.regiao) && (!estado.pref.facil || praia.acesso === "facil"));
+    .filter(({ praia }) => (estado.pref.regiao === "mar" ? !praia.baia : !estado.pref.regiao || praia.regiao === estado.pref.regiao) && (!estado.pref.facil || praia.acesso === "facil")
+      && (!estado.pref.foco || praia.focos.includes(estado.pref.foco)));
+  const ordem = (r) => (valorDe(r) ? valorDe(r).ordem : -1);
   const ordenadas = (s) => visiveis()
     .map(({ praia, i }) => ({ praia, i, r: estado.notas[i][s] }))
-    .sort((a, b) => (b.r ? b.r.nota : -1) - (a.r ? a.r.nota : -1) || (b.r ? b.r.base : 0) - (a.r ? a.r.base : 0));
+    .sort((a, b) => ordem(b.r) - ordem(a.r) || (b.r ? b.r.base : 0) - (a.r ? a.r.base : 0));
 
   function calcular() {
     const { dados, pref } = estado;
     const antes = estado.intervalos[estado.sel];
     estado.intervalos = BS.montarIntervalos(dados.horas[0], Date.now() / 1000, pref.passo, pref.horizonte);
     estado.notas = BS.PRAIAS.map((praia, i) =>
-      estado.intervalos.map((s) => BS.avaliar(praia, BS.agregar(s.indices.map((k) => dados.horas[i][k])), pref.perfil)));
+      estado.intervalos.map((s) => BS.avaliar(praia, BS.agregar(s.indices.map((k) => dados.horas[i][k])), pref.perfil, pref.pesos)));
     // Mantém o horário escolhido quando muda o passo ou os dados.
     const alvo = antes && !antes.agora ? estado.intervalos.findIndex((s) => s.inicio <= antes.inicio && antes.inicio < s.fim) : 0;
     estado.sel = Math.max(0, alvo);
   }
 
   // ---------- partes reutilizadas ----------
-  const classeNota = (r) => (r ? `n-${BS.nivel(r.nota).id}` : "n-sem");
+  // Escala contínua de vermelho a verde, passando por laranja e amarelo. [nota, r, g, b]
+  const ESCALA = [
+    [0, 179, 38, 43], [2, 214, 59, 47], [4, 239, 122, 44], [5.5, 246, 181, 46],
+    [6.8, 227, 208, 60], [8, 140, 198, 63], [10, 31, 154, 72],
+  ];
+  const luminancia = (c) => c.map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((s, v, k) => s + v * [0.2126, 0.7152, 0.0722][k], 0);
+  /** Estilo {background, color} para uma nota de 0 a 10, com a tinta de maior contraste. */
+  function corNota(nota) {
+    const k = Math.max(1, ESCALA.findIndex(([n]) => nota <= n));
+    const [n0, ...a] = ESCALA[k - 1], [n1, ...b] = ESCALA[k];
+    const f = Math.min(1, Math.max(0, (nota - n0) / (n1 - n0)));
+    const c = a.map((v, i) => Math.round(v + (b[i] - v) * f));
+    const L = luminancia(c);
+    return { background: `rgb(${c.join(" ")})`, color: 1.05 / (L + 0.05) > (L + 0.05) / 0.063 ? "#ffffff" : "#0f1d22" };
+  }
+
+  /** O que mostrar de uma avaliação no modo escolhido: texto, cor (0 a 10) e valor de ordenação. */
+  function valorDe(r, modo = estado.pref.modo) {
+    if (!r) return null;
+    if (modo === "agua") {
+      const agua = r.valores.agua;
+      if (typeof agua !== "number") return null;
+      return { texto: `${num(agua)}°`, cor: r.fatores.find((f) => f.id === "agua").sub / 10, ordem: agua };
+    }
+    const n = modo === "nota" ? r.nota : r.categorias[modo].nota;
+    return n === null ? null : { texto: num(n, 1), cor: n, ordem: n };
+  }
+  /** Propriedades e texto de um elemento que mostra um valor sobre a cor da nota. */
+  function selo(tag, classe, v, props, ...filhos) {
+    return h(tag, Object.assign({ class: v ? classe : `${classe} n-sem`, style: v ? corNota(v.cor) : undefined }, props), v ? v.texto : "–", ...filhos);
+  }
   const textoNota = (r) => (r ? num(r.nota, 1) : "–");
+  const textoDe = (r) => (valorDe(r) ? valorDe(r).texto : "–");
+  const partes = (r) => h("span", { class: "partes" }, Object.values(r.categorias).filter((c) => c.nota !== null).map((c) =>
+    h("span", {}, h("i", { style: { background: corNota(c.nota).background } }), `${c.nome.split(" ")[0]} `, h("b", {}, num(c.nota, 1)))));
   const ACESSO = { trilha: "por trilha", barco: "de barco" };
 
   function medidas(v) {
     return [
       typeof v.sensacao === "number" && `sensação ${num(v.sensacao)}°`,
+      typeof v.agua === "number" && `água ${num(v.agua)}°`,
       typeof v.onda === "number" && `ondas ${altura(v.onda)}`,
       typeof v.vento === "number" && `vento ${num(v.vento)} km/h`,
       typeof v.chuvaProb === "number" && `chuva ${num(v.chuvaProb)}%`,
@@ -94,15 +134,17 @@
 
   const ELOGIO = {
     ondas: "mar no ponto", sensacao: "temperatura agradável", chuva: "pouca chance de chuva", vento: "vento fraco",
-    nuvens: "céu aberto", agua: "água boa", uv: "sol sem exagero", pressao: "tempo estável",
+    nuvens: "céu aberto", agua: "água boa", uv: "sol sem exagero", limpeza: "água própria para banho",
   };
   const PORÉM = {
     ondas: "as ondas", sensacao: "a temperatura", chuva: "a chance de chuva", vento: "o vento",
     nuvens: "as nuvens", agua: "a temperatura da água", uv: "o UV alto", pressao: "a queda de pressão",
+    limpeza: "a água imprópria em parte da praia", posChuva: "a chuva dos dias anteriores", mare: "a maré alta",
   };
   function porque(r) {
-    const com = r.fatores.filter((f) => f.sub !== null);
-    const bons = com.filter((f) => f.sub >= 80 && f.id !== "pressao").sort((a, b) => b.peso - a.peso).slice(0, 3).map((f) => ELOGIO[f.id]);
+    const com = [r.categorias.clima, r.categorias.mar].flatMap((c) =>
+      c.fatores.filter((f) => f.sub !== null).map((f) => ({ id: f.id, sub: f.sub, peso: (f.peso * c.peso) / 100 })));
+    const bons = com.filter((f) => f.sub >= 80 && ELOGIO[f.id]).sort((a, b) => b.peso - a.peso).slice(0, 3).map((f) => ELOGIO[f.id]);
     const ruim = com.filter((f) => f.sub < 60).sort((a, b) => (100 - b.sub) * b.peso - (100 - a.sub) * a.peso)[0];
     const lista = bons.length > 1 ? `${bons.slice(0, -1).join(", ")} e ${bons[bons.length - 1]}` : bons[0];
     const s = [lista && `${lista[0].toUpperCase()}${lista.slice(1)}.`, ruim && `O que mais pesa contra: ${PORÉM[ruim.id]}.`];
@@ -129,9 +171,9 @@
           const melhor = ordenadas(i)[0];
           return h("button", {
             type: "button", class: "hora", "aria-pressed": String(i === estado.sel),
-            "aria-label": `${rotuloCompleto(s)}: melhor nota ${textoNota(melhor && melhor.r)}`,
+            "aria-label": `${rotuloCompleto(s)}: melhor ${textoDe(melhor && melhor.r)}`,
             onclick: () => escolher(i),
-          }, rotuloHora(s), h("b", { class: classeNota(melhor && melhor.r) }, textoNota(melhor && melhor.r)));
+          }, rotuloHora(s), selo("b", "", valorDe(melhor && melhor.r)));
         })))));
     $("faixa").scrollLeft = rolagem;
   }
@@ -140,14 +182,18 @@
     const s = estado.intervalos[estado.sel];
     const { praia, r } = lista[0] || {};
     if (!r) { $("destaque").replaceChildren(h("p", {}, "Nenhuma praia com esses filtros.")); return; }
-    const outras = lista.slice(1, 3).filter((x) => x.r).map((x) => `${x.praia.nome} (${textoNota(x.r)})`);
-    const ruim = r.nota < 5;
+    const outras = lista.slice(1, 3).filter((x) => x.r).map((x) => `${x.praia.nome} (${textoDe(x.r)})`);
+    const v = valorDe(r);
+    const MELHOR = { nota: "a melhor é", clima: "o melhor clima é em", mar: "o melhor mar é em", atracoes: "a melhor em atrações é", agua: "a água mais quente é em" };
+    const ruim = estado.pref.modo !== "agua" && v && v.cor < 5;
     $("destaque").replaceChildren(
-      h("div", { class: `nota-grande ${classeNota(r)}` }, textoNota(r), h("small", {}, BS.nivel(r.nota).nome)),
+      selo("div", "nota-grande", v, null, h("small", {}, estado.pref.modo === "agua" ? "água" : v ? BS.nivel(v.cor).nome : "sem dado")),
       h("div", {},
-        h("p", { class: "quando" }, `${rotuloCompleto(s)}, ${ruim ? "nenhuma praia está boa. A menos ruim:" : "a melhor é"}`),
+        h("p", { class: "quando" }, `${rotuloCompleto(s)}, ${ruim ? "nenhuma praia está boa. A menos ruim:" : MELHOR[estado.pref.modo]}`),
         h("h2", {}, praia.nome),
         h("p", { class: "resumo" }, porque(r), outras.length ? ` Depois: ${outras.join(" e ")}.` : ""),
+        partes(r),
+        typeof r.valores.agua === "number" ? h("p", { class: "quando", style: { marginTop: "6px" } }, `Água do mar a ${num(r.valores.agua)} °C. Bom para: ${praia.focos.map((f) => BS.FOCOS[f].toLowerCase()).join(", ")}.`) : null,
         h("button", { type: "button", onclick: () => abrir(praia.id) }, "Ver detalhes")));
   }
 
@@ -157,10 +203,10 @@
     $("ranking").replaceChildren(...mostrar.map(({ praia, r }, k) =>
       h("li", {}, h("button", { type: "button", onclick: () => abrir(praia.id) },
         h("span", { class: "pos" }, String(k + 1)),
-        h("span", { class: `n ${classeNota(r)}` }, textoNota(r)),
+        selo("span", "n", valorDe(r)),
         h("span", {},
           h("span", { class: "nome" }, praia.nome, h("span", {}, [praia.regiao, ACESSO[praia.acesso]].filter(Boolean).join(", "))),
-          h("br"),
+          r && partes(r),
           h("span", { class: "medidas" }, r ? medidas(r.valores) : "Sem dados suficientes"),
           r && r.alertas.length ? [h("br"), h("span", { class: "alerta" }, `⚠ ${r.alertas[0].texto}`)] : null)))));
     $("ver-todas").hidden = lista.length <= TOP_RANKING;
@@ -177,7 +223,7 @@
           h("button", { type: "button", "aria-pressed": String(i === estado.sel), onclick: () => escolher(i) }, rotuloHora(s))))));
     const tbody = h("tbody", {}, lista.map(({ praia, i }) => h("tr", {},
       h("th", { scope: "row" }, h("button", { type: "button", onclick: () => abrir(praia.id) }, praia.nome)),
-      estado.notas[i].map((r, s) => h("td", { class: classeNota(r), "data-p": praia.id, "data-s": s }, textoNota(r))))));
+      estado.notas[i].map((r, s) => selo("td", "", valorDe(r), { "data-p": praia.id, "data-s": s })))));
     const { scrollLeft, scrollTop } = $("grade");
     $("grade").replaceChildren(h("table", {}, thead, tbody));
     Object.assign($("grade"), { scrollLeft, scrollTop });
@@ -198,9 +244,9 @@
     lista.forEach(({ praia, r }, k) => {
       const d = k < 5 ? 38 : 30;
       const icone = L.divIcon({ className: "", iconSize: [d, d], html: h("div", {
-        class: `pino ${classeNota(r)}`, style: { width: `${d}px`, height: `${d}px` },
-      }, textoNota(r)) });
-      L.marker([praia.lat, praia.lon], { icon: icone, title: praia.nome, alt: `${praia.nome}: nota ${textoNota(r)}`, zIndexOffset: (lista.length - k) * 1000, riseOnHover: true })
+        class: `pino${valorDe(r) ? "" : " n-sem"}`, style: Object.assign({ width: `${d}px`, height: `${d}px` }, valorDe(r) && corNota(valorDe(r).cor)),
+      }, textoDe(r)) });
+      L.marker([praia.lat, praia.lon], { icon: icone, title: praia.nome, alt: `${praia.nome}: ${textoDe(r)}`, zIndexOffset: (lista.length - k) * 1000, riseOnHover: true })
         .on("click", () => abrir(praia.id)).addTo(camada);
     });
   }
@@ -210,7 +256,16 @@
   }
 
   // ---------- diálogo ----------
+  function textoMare(v) {
+    if (typeof v.mareRel !== "number") return "sem dado";
+    const altura = v.mareRel > 0.66 ? "alta" : v.mareRel < 0.34 ? "baixa" : "média";
+    return Math.abs(v.mareTend || 0) < 0.04 ? altura : `${altura}, ${v.mareTend > 0 ? "enchendo" : "vazando"}`;
+  }
+  const ESTRUTURA = ["nenhuma", "pouca", "boa", "completa"];
+
   function linhasFatores(praia, v) {
+    const q = BS.qualidadeDaAgua(praia);
+    const perto = BS.entorno(praia).perto.length;
     const dir = (g) => (typeof g === "number" ? ` de ${rumo(g)}` : "");
     return {
       ondas: [altura(v.onda), praia.baia ? "Baía: onda formada só pelo vento local" : `Em alto-mar: ${med(v.ondaMar, 1, " m")}${dir(v.ondaDir)}, período ${med(v.ondaPeriodo, 0, " s")}`],
@@ -218,7 +273,13 @@
       chuva: [med(v.chuvaProb, 0, "%"), `Até ${med(v.chuvaMm, 1, " mm")} por hora`],
       vento: [med(v.vento, 0, " km/h"), `Vem${dir(v.ventoDir)}, rajadas de ${med(v.rajada, 0, " km/h")}`],
       nuvens: [med(v.nuvens, 0, "%"), "do céu coberto"],
-      agua: [med(v.agua, 0, " °C"), null],
+      agua: [med(v.agua, 0, " °C"), "Previsão para o mar aberto em frente"],
+      limpeza: [q ? `${q.pontos.length - q.ruins.length} de ${q.pontos.length} pontos próprios` : "sem coleta", q ? "Último laudo do IMA" : null],
+      posChuva: [med(v.chuva24, 0, " mm"), "Nas 24 h anteriores; a de anteontem também conta, com menos peso"],
+      mare: [textoMare(v), typeof v.mare === "number" ? `${num(v.mare, 1)}\u00a0m em relação ao nível médio` : null],
+      restaurantes: [perto ? `${perto} por perto` : "nenhum da lista por perto", "Até 8 km; quanto mais perto, mais conta"],
+      passeios: [String(praia.passeios.length), null],
+      estrutura: [ESTRUTURA[praia.estrutura], null],
       uv: [med(v.uv, 0, ""), v.uv >= 8 ? "Muito alto: evite o sol direto" : v.uv >= 3 ? "Use protetor solar" : null],
       pressao: [med(v.pressaoDelta, 1, " hPa"), `Variação em 3 h. Pressão: ${med(v.pressao, 0, " hPa")}`],
     };
@@ -233,6 +294,35 @@
         : [h("p", {}, q.ruins.length ? `Imprópria em ${q.ruins.length} de ${q.pontos.length} ${q.pontos.length > 1 ? "pontos" : "ponto"}:` : `Própria para banho em ${q.pontos.length > 1 ? `todos os ${q.pontos.length} pontos` : "seu ponto de coleta"}.`),
           q.ruins.length ? h("ul", { class: "locais" }, q.ruins.map((p) => h("li", {}, p.local))) : null,
           h("p", { class: "apoio", style: { margin: "4px 0 0" } }, `Coleta de ${data(q.pontos.map((p) => p.coleta).sort().pop())}. Depois de chuva forte, a água pode piorar antes do próximo laudo.`)]);
+  }
+
+  function secaoAtracoes(praia) {
+    const { perto } = BS.entorno(praia);
+    const link = (r) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.nome}, ${r.bairro}, Florianópolis`)}`;
+    const linha = (r) => h("li", {},
+      h("span", {}, h("a", { href: link(r), target: "_blank", rel: "noopener" }, r.nome), h("small", {}, `${r.tipo}${r.vista ? ". Vale mais pela vista" : ""}`)),
+      h("span", {}, r.preco, h("small", {}, `${r.bairro}, ${r.km < 1 ? "bem perto" : `~${num(r.km)} km`}`)));
+    return h("section", {},
+      h("h2", {}, "O que fazer"),
+      h("ul", { class: "chips", "aria-label": "Foco da praia" }, praia.focos.map((f) => h("li", {}, BS.FOCOS[f]))),
+      praia.passeios.length ? h("p", {}, `${praia.passeios.join(", ")}.`) : null,
+      perto.length ? [h("h3", { style: { marginTop: "12px" } }, "Onde comer"), h("ul", { class: "rest" }, perto.slice(0, 5).map(linha)),
+        perto.length > 5 ? h("details", {}, h("summary", {}, `Mais ${perto.length - 5} restaurantes`), h("ul", { class: "rest" }, perto.slice(5).map(linha))) : null]
+        : h("p", { class: "apoio", style: { margin: "8px 0 0" } }, "Nenhum restaurante da lista fica a menos de 8 km."));
+  }
+
+  function secaoFatores(r, linhas) {
+    return h("section", {}, h("h2", {}, "O que formou a nota"),
+      r.segurada ? h("p", { class: "apoio", style: { margin: "0" } }, `Limitada pela nota de ${r.segurada.toLowerCase()}: a final não passa de 1,5 ponto acima da pior entre clima e mar.`) : null,
+      Object.values(r.categorias).map((c) => [
+        h("div", { class: "cat" }, selo("span", "n", c.nota === null ? null : { texto: num(c.nota, 1), cor: c.nota }),
+          h("h3", {}, c.nome), h("span", {}, c.nota === null ? "sem dados suficientes" : `${num(c.peso)}% da nota`)),
+        h("table", { class: "fatores" },
+          h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Fator"), h("th", { scope: "col" }, "Subnota"), h("th", { scope: "col", class: "num" }, "Peso"))),
+          h("tbody", {}, c.fatores.map((f) => h("tr", {},
+            h("th", { scope: "row" }, `${f.nome}: ${linhas[f.id][0]}`, linhas[f.id][1] && h("small", {}, linhas[f.id][1])),
+            h("td", {}, f.sub === null ? "–" : h("span", { class: "medidor" }, h("i", { "aria-hidden": "true" }, h("b", { style: { width: `${f.sub}%`, background: corNota(f.sub / 10).background } })), h("span", {}, num(f.sub / 10, 1)))),
+            h("td", { class: "num" }, `${f.peso}%`)))))]));
   }
 
   function desenharDialogo() {
@@ -250,8 +340,8 @@
     const rolagem = $("d-corpo").querySelector(".colunas")?.scrollLeft || 0;
     $("d-corpo").replaceChildren(
       h("div", { class: "d-nota" },
-        h("div", { class: `n ${classeNota(r)}` }, textoNota(r)),
-        h("div", {}, h("strong", {}, r ? BS.nivel(r.nota).nome : "Sem dados suficientes"), h("p", {}, rotuloCompleto(s)), h("p", {}, `${info}.`))),
+        selo("div", "n", valorDe(r, "nota")),
+        h("div", {}, h("strong", {}, r ? BS.nivel(r.nota).nome : "Sem dados suficientes"), h("p", {}, rotuloCompleto(s)), h("p", {}, `${info}.`), r && partes(r))),
       ...[praia.nota && h("p", {}, praia.nota),
         r && r.alertas.length && h("ul", { class: "alertas" }, r.alertas.map((a) => h("li", {}, `⚠ ${a.texto} (nota limitada a ${num(a.teto, 1)})`)))].filter(Boolean),
       h("section", {},
@@ -266,17 +356,11 @@
             "data-dica": `${textoNota(x)}|${rotuloCompleto(it)}`,
             onclick: () => { escolher(k); $("d-corpo").querySelectorAll(".colunas button")[k].focus({ preventScroll: true }); },
           }, k === estado.sel || k === melhorIdx ? textoNota(x) : "",
-            h("i", { style: { height: `${x ? x.nota * 7.5 : 0}px` } }),
+            h("i", { style: { height: `${x ? x.nota * 7.5 : 0}px`, background: x ? corNota(x.nota).background : "none" } }),
             h("span", {}, novoDia ? F_DIA_CURTO.format(it.inicio * 1000).replace(".", "") : hora(it.inicio)));
         }))),
-      r ? h("section", {},
-        h("h2", {}, "O que formou a nota"),
-        h("table", { class: "fatores" },
-          h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Fator"), h("th", { scope: "col" }, "Subnota"), h("th", { scope: "col", class: "num" }, "Peso"))),
-          h("tbody", {}, r.fatores.map((f) => h("tr", {},
-            h("th", { scope: "row" }, `${f.nome}: ${linhas[f.id][0]}`, linhas[f.id][1] && h("small", {}, linhas[f.id][1])),
-            h("td", {}, f.sub === null ? "–" : h("span", { class: "medidor" }, h("i", { "aria-hidden": "true" }, h("b", { style: { width: `${f.sub}%` } })), h("span", {}, num(f.sub / 10, 1)))),
-            h("td", { class: "num" }, `${f.peso}%`)))))) : "",
+      secaoAtracoes(praia),
+      r ? secaoFatores(r, linhas) : "",
       secaoAgua(praia),
       h("p", { class: "links" },
         h("a", { href: `https://www.google.com/maps/dir/?api=1&destination=${praia.lat},${praia.lon}`, target: "_blank", rel: "noopener" }, "Como chegar"),
@@ -302,7 +386,7 @@
     if (td) {
       const i = BS.PRAIAS.findIndex((p) => p.id === td.dataset.p);
       const r = estado.notas[i][td.dataset.s];
-      dica.replaceChildren(h("b", {}, textoNota(r)), ` ${BS.PRAIAS[i].nome}`, h("br"), rotuloCompleto(estado.intervalos[td.dataset.s]), h("br"), r ? medidas(r.valores) : "");
+      dica.replaceChildren(h("b", {}, textoDe(r)), ` ${BS.PRAIAS[i].nome}`, h("br"), rotuloCompleto(estado.intervalos[td.dataset.s]), h("br"), ...(r ? [partes(r), medidas(r.valores)] : []));
     } else {
       const [n, quando] = col.dataset.dica.split("|");
       dica.replaceChildren(h("b", {}, n), ` ${quando}`);
@@ -320,17 +404,24 @@
   // ---------- método ----------
   function desenharMetodo() {
     const perfis = Object.values(BS.PERFIS);
+    const linha = (nome, valores, forte) => h("tr", {}, h("th", { scope: "row" }, forte ? h("b", {}, nome) : nome), valores.map((v) => h("td", {}, forte ? h("b", {}, `${v}%`) : `${v}%`)));
     $("metodo").replaceChildren(
-      h("p", {}, "Cada fator recebe uma subnota de 0 a 10. A nota final é 70% a média ponderada pelos pesos abaixo e 30% o pior dos fatores principais (peso de 10% ou mais), para que um problema sério não seja escondido pelos outros."),
+      h("p", {}, "Cada praia recebe três notas: clima, mar e areia, e atrações. A nota final é a média delas com os pesos abaixo, e você pode mudar esses pesos em “Pesos da nota”."),
+      h("p", {}, "Duas regras evitam médias enganosas. Em clima e em mar, 30% da nota vem do pior fator importante. E a nota final nunca passa de 1,5 ponto acima da pior entre clima e mar, porque restaurante bom não compensa mar bravo."),
       h("div", { class: "rolavel" }, h("table", {},
-        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Fator"), perfis.map((p) => h("th", { scope: "col" }, p.nome)))),
-        h("tbody", {}, Object.entries(BS.FATORES).map(([id, nome]) => h("tr", {}, h("th", { scope: "row" }, nome), perfis.map((p) => h("td", {}, `${p.pesos[id]}%`))))))),
-      h("p", {}, "Alguns riscos limitam a nota, por melhor que esteja o resto: trovoada (máximo 1,5), chuva forte ou rajadas acima de 60 km/h (3), mar agitado para o perfil (4) e chuva moderada (5)."),
+        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Categoria e fator"), perfis.map((p) => h("th", { scope: "col" }, p.nome)))),
+        h("tbody", {}, Object.entries(BS.CATEGORIAS).flatMap(([cat, nome]) => [
+          linha(nome, perfis.map((p) => p.categorias[cat]), true),
+          ...Object.keys(perfis[0].pesos[cat]).map((f) => linha(BS.FATORES[f], perfis.map((p) => p.pesos[cat][f]))),
+        ])))),
+      h("p", {}, "Alguns riscos limitam a nota, por melhor que esteja o resto: trovoada (máximo 1,5), chuva forte ou rajadas acima de 60 km/h (3), mar agitado para o perfil ou água imprópria em todos os pontos (4), chuva moderada ou mais de 20 mm de chuva nas 24 h anteriores (5)."),
       h("ul", {},
         h("li", {}, "Ondas: a previsão é de alto-mar. A altura em cada praia é estimada pela direção da ondulação, pela direção para a qual a praia olha e por quão aberta ela é."),
         h("li", {}, "Vento: conta mais quando vem do mar do que quando vem da terra. No surf, o vento de terra melhora a nota."),
+        h("li", {}, "Maré: a cheia deixa menos areia, por isso baixa um pouco a nota. É uma previsão de modelo, não serve para navegação."),
+        h("li", {}, "Atrações: restaurantes de uma lista escolhida a dedo, passeios e estrutura. Não muda com o tempo. Foco e estrutura de cada praia são uma avaliação editorial."),
         h("li", {}, "Em intervalos de várias horas, conforto usa a média; chuva, vento, ondas e UV usam o pior momento."),
-        h("li", {}, "Qualidade da água: vem dos laudos do IMA. Com todos os pontos de coleta impróprios, a nota vai no máximo a 4. Com só parte deles, o limite sobe na proporção. Praias sem coleta não têm esse ajuste.")));
+        h("li", {}, "Pólen não entra: não há previsão gratuita para o Brasil. Lotação e trânsito também ficam de fora por falta de dados.")));
   }
 
   // ---------- fluxo ----------
@@ -398,23 +489,50 @@
     }
   }
 
+  function aplicar(pref) {
+    const antes = estado.pref;
+    estado.pref = pref;
+    gravarPref();
+    mostrarPesos();
+    if (!estado.dados) return;
+    recalcular();
+    if (["regiao", "facil", "foco"].some((k) => antes[k] !== pref[k])) enquadrar();
+  }
+
+  function mostrarPesos() {
+    const p = estado.pref.pesos || BS.PERFIS[estado.pref.perfil].categorias;
+    const total = p.clima + p.mar + p.atracoes || 1;
+    for (const k of Object.keys(BS.CATEGORIAS)) $("controles").elements[`peso-${k}`].value = p[k];
+    $("resumo-pesos").textContent = Object.entries(BS.CATEGORIAS).map(([k, nome]) => `${nome} ${num((100 * p[k]) / total)}%`).join(", ").replace(/^(.*)$/, "($1)");
+  }
+
   function iniciar() {
     const f = $("controles").elements;
-    f.perfil.append(...Object.entries(BS.PERFIS).map(([id, p]) => h("option", { value: id }, p.nome)));
-    f.regiao.append(...[...new Set(BS.PRAIAS.map((p) => p.regiao))].map((r) => h("option", { value: r }, r)));
-    for (const k of ["perfil", "passo", "horizonte", "regiao"]) f[k].value = estado.pref[k];
+    const opcoes = (pares) => pares.map(([valor, nome]) => h("option", { value: valor }, nome));
+    f.perfil.append(...opcoes(Object.entries(BS.PERFIS).map(([id, p]) => [id, p.nome])));
+    f.regiao.append(...opcoes([...new Set(BS.PRAIAS.map((p) => p.regiao))].map((r) => [r, r])));
+    f.foco.append(...opcoes(Object.entries(BS.FOCOS)));
+    const SIMPLES = ["perfil", "passo", "horizonte", "regiao", "foco", "modo"];
+    for (const k of SIMPLES) f[k].value = estado.pref[k];
     f.facil.checked = estado.pref.facil;
+    mostrarPesos();
 
     $("controles").addEventListener("submit", (e) => e.preventDefault());
-    $("controles").addEventListener("input", () => {
+    $("controles").addEventListener("input", (e) => {
       if (!f.passo.checkValidity()) return; // campo vazio ou fora de 1 a 12: espera terminar de digitar
-      const regiao = estado.pref.regiao, facil = estado.pref.facil;
-      estado.pref = { perfil: f.perfil.value, passo: Number(f.passo.value), horizonte: Number(f.horizonte.value), regiao: f.regiao.value, facil: f.facil.checked };
-      gravarPref();
-      if (!estado.dados) return;
-      recalcular();
-      if (regiao !== estado.pref.regiao || facil !== estado.pref.facil) enquadrar();
+      const antes = estado.pref;
+      const pref = { facil: f.facil.checked, pesos: antes.pesos };
+      for (const k of SIMPLES) pref[k] = f[k].value;
+      pref.passo = Number(pref.passo);
+      pref.horizonte = Number(pref.horizonte);
+      if (e.target.type === "range") {
+        pref.pesos = Object.fromEntries(Object.keys(BS.CATEGORIAS).map((k) => [k, Number(f[`peso-${k}`].value)]));
+        // Tudo em zero não define nota nenhuma: volta ao padrão do perfil.
+        if (!Object.values(pref.pesos).some(Boolean)) pref.pesos = null;
+      } else if (pref.perfil !== antes.perfil) pref.pesos = null;
+      aplicar(pref);
     });
+    $("pesos-padrao").addEventListener("click", () => aplicar(Object.assign({}, estado.pref, { pesos: null })));
     $("atualizar").addEventListener("click", () => atualizar(true));
     $("ver-todas").addEventListener("click", () => { estado.todas = !estado.todas; desenharRanking(ordenadas(estado.sel)); });
     $("grade").addEventListener("click", (e) => {
@@ -436,8 +554,11 @@
       dialogo.addEventListener("pointerup", (e) => { if (apertou && fora(e)) dialogo.close(); });
     }
 
-    $("legenda").replaceChildren(...BS.NIVEIS.map((n, i) =>
-      h("span", {}, h("i", { class: `n-${n.id}` }), `${n.nome} ${i === BS.NIVEIS.length - 1 ? "(menos de 3)" : `(${num(n.min, n.min % 1 ? 1 : 0)}+)`}`)));
+    const paradas = ESCALA.map(([n]) => `${corNota(n).background} ${n * 10}%`).join(", ");
+    $("legenda").replaceChildren(
+      h("div", { class: "barra", style: { background: `linear-gradient(to right, ${paradas})` } }),
+      h("div", { class: "marcas" }, [[1.5, "Evite"], [4, "Fraca"], [5.75, "Regular"], [7.25, "Boa"], [9, "Excelente"]].map(([n, t]) =>
+        h("span", { style: { left: `${n * 10}%` } }, t))));
     desenharMetodo();
     atualizar(false);
     // Aba aberta: confere a cada 5 min; o cache de 15 min decide se vai à rede.

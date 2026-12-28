@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Beach Score: a melhor praia de Floripa agora</title>
-  <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em ondas, vento, chuva, temperatura, UV e água.">
+  <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em clima, mar e atrações.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231b64be'/><path d='M4 20c4 0 4-4 8-4s4 4 8 4 4-4 8-4' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
@@ -38,10 +38,33 @@
         <option value="120">5 dias</option>
       </select>
     </label>
-    <label class="campo">Região
-      <select name="regiao"><option value="mar">Ilha, sem as baías</option><option value="">Ilha toda</option></select>
+    <label class="campo">Mostrar e ordenar por
+      <select name="modo">
+        <option value="nota">Nota final</option>
+        <option value="clima">Clima</option>
+        <option value="mar">Mar e areia</option>
+        <option value="atracoes">Atrações</option>
+        <option value="agua">Temperatura da água</option>
+      </select>
     </label>
-    <label class="marcar"><input type="checkbox" name="facil"> Só com acesso fácil</label>
+    <details class="pesos">
+      <summary>Filtros e pesos <span id="resumo-pesos"></span></summary>
+      <div>
+        <label class="campo">Região
+          <select name="regiao"><option value="mar">Ilha, sem as baías</option><option value="">Ilha toda</option></select>
+        </label>
+        <label class="campo">Foco
+          <select name="foco"><option value="">Qualquer um</option></select>
+        </label>
+        <label class="marcar"><input type="checkbox" name="facil"> Só com acesso fácil</label>
+      </div>
+      <div>
+        <label>Peso do clima <input type="range" name="peso-clima" min="0" max="100" step="5"></label>
+        <label>Peso do mar <input type="range" name="peso-mar" min="0" max="100" step="5"></label>
+        <label>Peso das atrações <input type="range" name="peso-atracoes" min="0" max="100" step="5"></label>
+        <button type="button" id="pesos-padrao">Pesos padrão</button>
+      </div>
+    </details>
   </form>
 
   <div id="aviso" class="aviso" role="alert" hidden></div>
@@ -94,6 +117,8 @@
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="js/praias.js"></script>
   <script src="data/balneabilidade.js"></script>
+  <script src="data/restaurantes.js"></script>
+  <script src="js/atracoes.js"></script>
   <script src="js/score.js"></script>
   <script src="js/dados.js"></script>
   <script src="js/app.js"></script>

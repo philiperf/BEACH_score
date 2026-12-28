@@ -5,7 +5,8 @@
   const URL_TEMPO = "https://api.open-meteo.com/v1/forecast";
   const URL_MAR = "https://marine-api.open-meteo.com/v1/marine";
   const DIAS = 7;
-  const CHAVE = "beachscore:dados:v1";
+  const DIAS_PASSADOS = 2; // para somar a chuva que caiu antes da visita
+  const CHAVE = "beachscore:dados:v2";
   const VALIDADE_MS = 15 * 60 * 1000;
 
   const VARS_TEMPO = [
@@ -13,7 +14,7 @@
     "precipitation", "weather_code", "cloud_cover", "pressure_msl", "wind_speed_10m",
     "wind_direction_10m", "wind_gusts_10m", "uv_index", "is_day",
   ];
-  const VARS_MAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature"];
+  const VARS_MAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature", "sea_level_height_msl"];
 
   function montarUrl(base, pontos, variaveis, extra) {
     const q = new URLSearchParams(Object.assign({
@@ -23,14 +24,25 @@
       timezone: "America/Sao_Paulo",
       timeformat: "unixtime",
       forecast_days: DIAS,
+      past_days: DIAS_PASSADOS,
     }, extra));
     return `${base}?${q}`;
   }
 
   async function buscarJson(url) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    const corpo = await r.json().catch(() => null);
-    if (!r.ok || !corpo) throw new Error((corpo && corpo.reason) || `HTTP ${r.status}`);
+    let r;
+    let corpo = null;
+    // Falha passageira é comum em rede de celular: tenta de novo uma vez.
+    for (let tentativa = 1; !corpo; tentativa++) {
+      try {
+        r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+        corpo = await r.json();
+      } catch (e) {
+        if (tentativa === 2) throw e;
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+    }
+    if (!r.ok) throw new Error(corpo.reason || `HTTP ${r.status}`);
     return Array.isArray(corpo) ? corpo : [corpo]; // um único ponto vem como objeto
   }
 
@@ -39,11 +51,15 @@
     const marPorId = {};
     idsMar.forEach((id, k) => {
       const h = mar && mar[k] && mar[k].hourly;
-      if (h) marPorId[id] = { h, idx: new Map(h.time.map((t, i) => [t, i])) };
+      if (!h) return;
+      const niveis = (h.sea_level_height_msl || []).filter((v) => v !== null);
+      marPorId[id] = { h, idx: new Map(h.time.map((t, i) => [t, i])), baixa: Math.min(...niveis), alta: Math.max(...niveis) };
     });
     return praias.map((praia, k) => {
       const h = tempo[k].hourly;
       const m = marPorId[praia.mar];
+      // Chuva entre duas posições da série; null se a série não alcança tão atrás.
+      const somaChuva = (de, ate) => (de < 0 ? null : h.precipitation.slice(de, ate).reduce((a, b) => a + (b || 0), 0));
       return h.time.map((t, i) => {
         // Chuva e rajada da Open-Meteo referem-se à hora ANTERIOR ao carimbo: a hora t→t+1 está em i+1.
         const s = i + 1 < h.time.length ? i + 1 : i;
@@ -51,6 +67,10 @@
         const doMar = (v) => (j === undefined || !m.h[v] ? null : m.h[v][j]);
         const antes = i >= 3 ? h.pressure_msl[i - 3] : null;
         const agora = h.pressure_msl[i];
+        const chuva24 = somaChuva(i - 23, i + 1);
+        const chuva48 = somaChuva(i - 47, i - 23);
+        const nivel = doMar("sea_level_height_msl");
+        const vizinho = (k) => (j === undefined ? null : (m.h.sea_level_height_msl || [])[j + k] ?? null);
         return BS.horaNaPraia(praia, {
           t,
           dia: h.is_day[i] === 1,
@@ -71,6 +91,12 @@
           ondaDir: doMar("wave_direction"),
           ondaPeriodo: doMar("wave_period"),
           agua: doMar("sea_surface_temperature"),
+          chuva24,
+          // A chuva de anteontem ainda conta, mas menos.
+          chuvaAnterior: chuva24 === null ? null : chuva24 + 0.4 * (chuva48 || 0),
+          mare: nivel,
+          mareRel: nivel === null || m.alta <= m.baixa ? null : (nivel - m.baixa) / (m.alta - m.baixa),
+          mareTend: vizinho(1) === null || vizinho(-1) === null ? null : vizinho(1) - vizinho(-1),
         });
       });
     });

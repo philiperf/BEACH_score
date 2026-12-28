@@ -1,0 +1,85 @@
+/*
+ * Foco, passeios e estrutura de cada praia, e a nota de atrações (parte que não depende do tempo).
+ *
+ * focos      para que a praia é mais procurada (chaves de FOCOS)
+ * passeios   o que dá para fazer ali ou bem perto
+ * estrutura  0 = nenhuma, 1 = pouca, 2 = boa, 3 = completa (quiosques, banheiro, comércio, serviços)
+ * Focos e estrutura são avaliação editorial: ajuste conforme a sua experiência.
+ */
+(function (raiz) {
+  const BS = (raiz.BeachScore = raiz.BeachScore || {});
+
+  BS.FOCOS = {
+    familia: "Família", surf: "Surf", natureza: "Natureza e trilha", gastronomia: "Gastronomia",
+    agito: "Agito", sossego: "Sossego", historia: "História",
+  };
+
+  const E = {
+    "daniela": [["familia", "sossego"], ["Mar raso e calmo"], 1],
+    "forte": [["historia", "familia"], ["Fortaleza de São José da Ponta Grossa"], 1],
+    "jurere-internacional": [["agito", "familia"], ["Beach clubs", "Open Shopping"], 3],
+    "jurere": [["familia"], ["Passeios de barco", "Caminhada até a Praia do Forte"], 3],
+    "canajure": [["sossego", "familia"], [], 1],
+    "canasvieiras": [["familia", "agito"], ["Passeio de escuna", "Comércio e trapiche"], 3],
+    "cachoeira": [["familia", "sossego"], [], 2],
+    "ponta-das-canas": [["sossego", "familia"], ["Vila de pescadores"], 1],
+    "lagoinha": [["familia"], ["Mar calmo entre dois morros"], 2],
+    "brava": [["surf", "agito"], ["Mirante na descida da praia"], 2],
+    "ingleses": [["familia"], ["Dunas com sandboard", "Trilha até o Santinho"], 3],
+    "santinho": [["surf", "natureza", "historia"], ["Inscrições rupestres", "Dunas", "Trilha até os Ingleses"], 2],
+    "mocambique": [["surf", "natureza", "sossego"], ["Parque Estadual do Rio Vermelho", "A praia mais longa da ilha"], 0],
+    "barra-da-lagoa": [["familia", "surf", "gastronomia"], ["Projeto Tamar", "Piscinas naturais", "Escolas de surf"], 3],
+    "galheta": [["natureza", "surf"], ["Trilha com vista para a Mole"], 0],
+    "mole": [["surf", "agito"], ["Voo de parapente", "Trilha até a Galheta"], 2],
+    "joaquina": [["surf"], ["Dunas com sandboard", "Costão de pedras"], 2],
+    "campeche": [["surf", "agito", "gastronomia"], ["Barco para a Ilha do Campeche", "Kitesurf"], 2],
+    "ilha-do-campeche": [["natureza", "historia"], ["Mergulho livre", "Inscrições rupestres", "Trilhas guiadas"], 1],
+    "morro-das-pedras": [["surf", "sossego"], ["Mirante do Morro das Pedras", "Lagoa do Peri"], 1],
+    "armacao": [["familia", "historia"], ["Barco para a Ilha do Campeche", "Ponta das Campanhas", "Igreja de Sant'Ana"], 2],
+    "matadeiro": [["surf", "natureza"], ["Trilha até a Lagoinha do Leste"], 1],
+    "lagoinha-do-leste": [["natureza", "surf"], ["Trilha pela mata", "Mirante do Morro da Coroa", "Lagoa atrás da praia"], 0],
+    "pantano-do-sul": [["gastronomia", "familia"], ["Vila de pescadores", "Trilha até a Lagoinha do Leste"], 2],
+    "acores": [["surf", "sossego"], [], 1],
+    "solidao": [["natureza", "sossego"], ["Cachoeira perto da praia", "Trilha até o Saquinho"], 1],
+    "naufragados": [["natureza", "sossego"], ["Trilha pela mata", "Farol de Naufragados"], 0],
+    "sambaqui": [["gastronomia", "sossego"], ["Pôr do sol na Ponta do Sambaqui"], 1],
+    "santo-antonio": [["gastronomia", "historia"], ["Centro histórico açoriano", "Pôr do sol na baía"], 2],
+    "cacupe": [["sossego"], ["Pôr do sol na baía"], 1],
+    "ribeirao": [["gastronomia", "historia"], ["Freguesia açoriana", "Fazendas de ostras"], 1],
+    "caieira": [["sossego", "natureza"], ["Início da trilha para Naufragados"], 0],
+  };
+  for (const p of BS.PRAIAS) {
+    const [focos, passeios, estrutura] = E[p.id];
+    Object.assign(p, { focos, passeios, estrutura });
+  }
+
+  const RAIO_KM = 8; // além disso, o restaurante não entra na lista da praia
+  const MEIA_VIDA_KM = 2.5; // a cada 2,5 km o restaurante vale metade
+
+  function distanciaKm(aLat, aLon, bLat, bLon) {
+    const rad = Math.PI / 180;
+    const x = (bLon - aLon) * rad * Math.cos(((aLat + bLat) / 2) * rad);
+    return 6371 * Math.hypot(x, (bLat - aLat) * rad);
+  }
+
+  /** Subnotas (0 a 100) de restaurantes, passeios e estrutura, e os restaurantes próximos. */
+  const memoria = new Map();
+  BS.entorno = function (praia) {
+    if (memoria.has(praia.id)) return memoria.get(praia.id);
+    const perto = (BS.RESTAURANTES || [])
+      .map((r) => Object.assign({ km: distanciaKm(praia.lat, praia.lon, ...BS.BAIRROS[r.bairro]) }, r))
+      .filter((r) => r.km <= RAIO_KM)
+      .sort((a, b) => a.km - b.km || b.valor - a.valor);
+    // Praia de trilha ou barco: o restaurante fica para depois do passeio, vale menos.
+    const alcance = praia.acesso === "facil" ? 1 : 0.5;
+    const soma = alcance * perto.reduce((s, r) => s + r.valor * 0.5 ** (r.km / MEIA_VIDA_KM), 0);
+    const e = {
+      perto,
+      restaurantes: 20 + 80 * (1 - Math.exp(-soma / 2)), // piso 20: não ter indicação não prova que não há onde comer
+      passeios: [25, 60, 80, 100][Math.min(3, praia.passeios.length)],
+      estrutura: [10, 45, 75, 100][praia.estrutura],
+    };
+    memoria.set(praia.id, e);
+    return e;
+  };
+})(typeof globalThis !== "undefined" ? globalThis : window);

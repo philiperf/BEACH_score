@@ -1,6 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 require("../js/praias.js");
+require("../data/restaurantes.js");
+require("../js/atracoes.js");
 require("../js/score.js");
 require("../js/dados.js");
 const BS = globalThis.BeachScore;
@@ -9,11 +11,11 @@ const praia = (id) => BS.PRAIAS.find((p) => p.id === id);
 const HORA_BOA = {
   dia: true, temp: 27, sensacao: 28, umidade: 65, chuvaProb: 5, chuvaMm: 0, codigo: 1, nuvens: 15,
   pressao: 1015, pressaoDelta: 0, vento: 10, ventoDir: 60, rajada: 16, uv: 5,
-  ondaMar: 0.8, ondaDir: 100, ondaPeriodo: 8, agua: 24,
+  ondaMar: 0.8, ondaDir: 100, ondaPeriodo: 8, agua: 24, chuva24: 0, chuvaAnterior: 0, mare: 0, mareRel: 0.5, mareTend: 0.1,
 };
-const nota = (id, muda = {}, perfil = "geral") => {
+const nota = (id, muda = {}, perfil = "geral", pesos) => {
   const p = Object.assign({}, praia(id), muda.praia);
-  return BS.avaliar(p, BS.agregar([BS.horaNaPraia(p, { ...HORA_BOA, ...muda })]), perfil);
+  return BS.avaliar(p, BS.agregar([BS.horaNaPraia(p, { ...HORA_BOA, ...muda })]), perfil, pesos);
 };
 
 test("catálogo: ids únicos, pontos de mar existentes, coordenadas na ilha", () => {
@@ -25,7 +27,14 @@ test("catálogo: ids únicos, pontos de mar existentes, coordenadas na ilha", ()
 });
 
 test("pesos de cada perfil somam 100", () => {
-  for (const p of Object.values(BS.PERFIS)) assert.equal(Object.values(p.pesos).reduce((a, b) => a + b), 100);
+  const soma = (o) => Object.values(o).reduce((a, b) => a + b);
+  for (const p of Object.values(BS.PERFIS)) {
+    assert.equal(soma(p.categorias), 100);
+    for (const [cat, pesos] of Object.entries(p.pesos)) {
+      assert.equal(soma(pesos), 100, `${p.nome}: ${cat}`);
+      for (const f of Object.keys(pesos)) assert.ok(BS.FATORES[f], f);
+    }
+  }
 });
 
 test("curva interpola e satura nas pontas", () => {
@@ -35,13 +44,13 @@ test("curva interpola e satura nas pontas", () => {
 });
 
 test("dia bom é excelente; dia frio com sol não é bom", () => {
-  assert.ok(nota("jurere").nota >= 8.5);
+  assert.ok(nota("jurere").nota >= 8.3);
   assert.ok(nota("jurere", { sensacao: 14, temp: 15, agua: 17 }).nota < 6);
 });
 
 test("cada fator piorado derruba a nota", () => {
   const ref = nota("mole").nota;
-  for (const pior of [{ sensacao: 17 }, { chuvaProb: 80 }, { vento: 40, rajada: 55 }, { nuvens: 100 }, { uv: 12 }, { agua: 17 }, { ondaMar: 2.2 }, { pressaoDelta: -4 }]) {
+  for (const pior of [{ sensacao: 17 }, { chuvaProb: 80 }, { vento: 40, rajada: 55 }, { nuvens: 100 }, { uv: 12 }, { agua: 17 }, { chuvaAnterior: 30 }, { mareRel: 1 }, { ondaMar: 2.2 }, { pressaoDelta: -4 }]) {
     assert.ok(nota("mole", pior).nota < ref, JSON.stringify(pior));
   }
 });
@@ -72,10 +81,37 @@ test("surf prefere onda e vento terral", () => {
   assert.ok(nota("mole", { ...mar, ventoDir: 290 }, "surf").nota > nota("mole", { ...mar, ventoDir: 110 }, "surf").nota);
 });
 
-test("sem dado do mar ainda há nota e o que falta é informado; sem tempo, não há nota", () => {
-  const r = nota("mole", { ondaMar: null, agua: null });
-  assert.deepEqual(r.faltando.sort(), ["Ondas", "Temperatura da água"]);
-  assert.equal(nota("mole", { sensacao: null, chuvaProb: null, chuvaMm: null, nuvens: null, vento: null }), null);
+test("sem dado do mar a categoria some e o resto é repesado; sem clima não há nota", () => {
+  const r = nota("mole", { ondaMar: null, agua: null, mareRel: null });
+  assert.equal(r.categorias.mar.nota, null);
+  assert.equal(r.categorias.mar.peso, 0);
+  assert.ok(Math.abs(r.categorias.clima.peso + r.categorias.atracoes.peso - 100) < 1e-9);
+  assert.equal(nota("mole", { sensacao: null, chuvaProb: null, chuvaMm: null }), null);
+});
+
+test("nota final: média ponderada das três, limitada a 1,5 acima da pior entre clima e mar", () => {
+  const r = nota("mole");
+  const c = r.categorias;
+  const media = (c.clima.nota * 40 + c.mar.nota * 45 + c.atracoes.nota * 15) / 100;
+  assert.ok(Math.abs(r.nota - media) <= 0.11, `${r.nota} x ${media}`);
+  const bravo = nota("joaquina", { ondaMar: 1.9, ondaDir: 140, vento: 38, rajada: 55, ventoDir: 140 });
+  assert.ok(bravo.nota <= bravo.categorias.mar.nota + 1.5 + 0.05);
+});
+
+test("pesos do usuário: só clima, e tudo zero volta ao perfil", () => {
+  const so = nota("mole", {}, "geral", { clima: 100, mar: 0, atracoes: 0 });
+  assert.equal(so.nota, so.categorias.clima.nota);
+  assert.equal(nota("mole", {}, "geral", { clima: 0, mar: 0, atracoes: 0 }).nota, nota("mole").nota);
+});
+
+test("atrações: toda praia tem foco válido, todo restaurante tem bairro conhecido", () => {
+  for (const p of BS.PRAIAS) {
+    assert.ok(p.focos.length && p.focos.every((f) => BS.FOCOS[f]), p.id);
+    const e = BS.entorno(p);
+    for (const k of ["restaurantes", "passeios", "estrutura"]) assert.ok(e[k] >= 0 && e[k] <= 100, p.id);
+  }
+  for (const r of BS.RESTAURANTES) assert.ok(BS.BAIRROS[r.bairro], r.nome);
+  assert.ok(BS.entorno(praia("campeche")).restaurantes > BS.entorno(praia("brava")).restaurantes);
 });
 
 test("agregar: risco usa o pior momento e direção faz média circular", () => {
@@ -108,12 +144,14 @@ test("combinar: chuva e rajada deslocadas para a hora que descrevem", () => {
   for (const v of BS.VARS_TEMPO) hourly[v] = col(() => 1);
   hourly.precipitation = col((i) => i);
   hourly.pressure_msl = col((i) => 1010 - i);
-  const mar = { hourly: { time: col((i) => i * 3600), wave_height: col(() => 1), wave_direction: col(() => 90), wave_period: col(() => 8), sea_surface_temperature: col(() => 23) } };
+  const mar = { hourly: { time: col((i) => i * 3600), wave_height: col(() => 1), wave_direction: col(() => 90), wave_period: col(() => 8), sea_surface_temperature: col(() => 23), sea_level_height_msl: col((i) => i / 10) } };
   const [h] = BS.combinar([praia("mole")], [{ hourly }], ["leste"], [mar]);
   assert.equal(h[1].chuvaMm, 2);
   assert.equal(h[3].pressaoDelta, -3);
   assert.equal(h[0].pressaoDelta, null);
   assert.equal(h[0].agua, 23);
+  assert.equal(h[4].mareRel, 1);
+  assert.equal(h[0].chuva24, null); // série curta demais para somar 24 h
   const [semMar] = BS.combinar([praia("mole")], [{ hourly }], ["leste"], null);
   assert.equal(semMar[0].onda, null);
 });
@@ -139,4 +177,14 @@ test("balneabilidade: teto proporcional aos pontos impróprios; laudo velho ou s
 test("arquivo de balneabilidade cobre todos os pontos do catálogo", () => {
   require("../data/balneabilidade.js");
   for (const p of BS.PRAIAS) for (const n of p.ima) assert.ok(BS.BALNEABILIDADE[n], `${p.id}: ponto ${n}`);
+});
+
+test("chuva anterior soma as 24 h até a hora avaliada", () => {
+  const n = 60, col = (f) => Array.from({ length: n }, (_, i) => f(i));
+  const hourly = { time: col((i) => i * 3600) };
+  for (const v of BS.VARS_TEMPO) hourly[v] = col(() => 0);
+  hourly.precipitation = col((i) => (i === 10 ? 10 : i === 40 ? 6 : i === 51 ? 99 : 0));
+  const [h] = BS.combinar([praia("mole")], [{ hourly }], [], null);
+  assert.equal(h[50].chuva24, 6); // a chuva das 50 às 51 h (carimbo 51) ainda não caiu
+  assert.equal(h[50].chuvaAnterior, 6 + 0.4 * 10);
 });

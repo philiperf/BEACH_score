@@ -2,15 +2,18 @@
  * Motor da nota (0 a 10). Funções puras, sem DOM nem rede.
  *
  * 1. Cada fator vira uma subnota de 0 a 100 por uma curva (interpolação linear entre pontos).
- * 2. base = média das subnotas ponderada pelos pesos do perfil.
- * 3. nota = 70% base + 30% pior fator principal: um dia com sol e 14 °C não pode ganhar 8.
+ * 2. Os fatores formam três notas: clima, mar e atrações. Em clima e mar, a nota é 70% a média
+ *    ponderada e 30% o pior fator principal: sol a 14 °C não pode virar um clima 8.
+ * 3. A nota final é a média ponderada das três, mas nunca passa de FOLGA pontos acima da pior
+ *    entre clima e mar: restaurante bom não salva praia com mar bravo.
  * 4. Travas de segurança limitam o teto (raios, chuva forte, mar perigoso, vendaval, água imprópria).
  */
 (function (raiz) {
   const BS = (raiz.BeachScore = raiz.BeachScore || {});
 
   const PESO_PIOR_FATOR = 0.3;
-  const PESO_MINIMO_PRINCIPAL = 10; // fatores com peso >= 10 podem ser "o pior fator principal"
+  const PESO_MINIMO_PRINCIPAL = 14; // fatores com esse peso ou mais podem ser "o pior fator principal"
+  const FOLGA = 1.5;
   const VALIDADE_LAUDO_DIAS = 45; // no inverno a coleta é mensal
   const FETCH_BAIA_M = 8000; // extensão típica de água para o vento formar onda nas baías
 
@@ -24,35 +27,62 @@
     uv: [[2, 100], [5, 90], [7, 70], [9, 45], [11, 20], [13, 0]],
     agua: [[15, 0], [18, 25], [20, 50], [22, 75], [24, 95], [26, 100]],
     pressao: [[-5, 0], [-3, 40], [-2, 70], [-1, 100]],
+    // Chuva acumulada antes da visita (mm): lava ruas e rios para o mar.
+    posChuva: [[0, 100], [5, 85], [15, 50], [30, 15], [50, 0]],
+    // Posição da maré entre a mais baixa (0) e a mais alta (1) da semana: maré cheia come a faixa de areia.
+    mare: [[0, 100], [0.5, 85], [1, 45]],
   };
 
   const FATORES = {
-    ondas: "Ondas",
     sensacao: "Sensação térmica",
     chuva: "Chuva",
-    vento: "Vento",
     nuvens: "Nuvens",
-    agua: "Temperatura da água",
     uv: "Índice UV",
     pressao: "Tendência da pressão",
+    ondas: "Ondas",
+    vento: "Vento",
+    agua: "Temperatura da água",
+    limpeza: "Limpeza da água",
+    posChuva: "Chuva nos dias anteriores",
+    mare: "Maré",
+    restaurantes: "Restaurantes",
+    passeios: "Passeios",
+    estrutura: "Estrutura",
   };
+  const CATEGORIAS = { clima: "Clima", mar: "Mar e areia", atracoes: "Atrações" };
 
+  // Pesos em %: `categorias` soma 100, e os fatores de cada categoria também.
   const PERFIS = {
     geral: {
       nome: "Banho e areia",
-      pesos: { ondas: 20, sensacao: 18, chuva: 18, vento: 15, nuvens: 10, agua: 9, uv: 7, pressao: 3 },
+      categorias: { clima: 40, mar: 45, atracoes: 15 },
+      pesos: {
+        clima: { sensacao: 34, chuva: 34, nuvens: 18, uv: 10, pressao: 4 },
+        mar: { ondas: 34, vento: 22, agua: 16, limpeza: 14, posChuva: 9, mare: 5 },
+        atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
+      },
       ondas: [[0.5, 100], [0.8, 85], [1.2, 60], [1.6, 32], [2, 12], [2.5, 0]],
       marPerigoso: 2,
     },
     familia: {
       nome: "Família com crianças",
-      pesos: { ondas: 26, sensacao: 16, chuva: 17, vento: 14, uv: 10, agua: 8, nuvens: 6, pressao: 3 },
+      categorias: { clima: 38, mar: 44, atracoes: 18 },
+      pesos: {
+        clima: { sensacao: 32, chuva: 32, uv: 20, nuvens: 12, pressao: 4 },
+        mar: { ondas: 40, vento: 18, limpeza: 16, agua: 14, posChuva: 8, mare: 4 },
+        atracoes: { estrutura: 45, restaurantes: 30, passeios: 25 },
+      },
       ondas: [[0.25, 100], [0.5, 82], [0.8, 48], [1.1, 20], [1.5, 0]],
       marPerigoso: 1.3,
     },
     surf: {
       nome: "Surf",
-      pesos: { ondas: 40, vento: 25, chuva: 8, sensacao: 8, agua: 8, uv: 4, pressao: 4, nuvens: 3 },
+      categorias: { clima: 20, mar: 75, atracoes: 5 },
+      pesos: {
+        clima: { chuva: 35, sensacao: 35, uv: 12, nuvens: 10, pressao: 8 },
+        mar: { ondas: 52, vento: 28, agua: 8, limpeza: 5, posChuva: 4, mare: 3 },
+        atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
+      },
       ondas: [[0.3, 0], [0.7, 42], [1, 78], [1.3, 100], [2, 100], [2.5, 75], [3.2, 35], [4, 5]],
       marPerigoso: 3.2,
       ventoTerral: true, // vento de terra (terral) alisa a onda; maral estraga
@@ -142,7 +172,7 @@
    */
   function agregar(horas) {
     const r = {};
-    for (const k of ["temp", "sensacao", "nuvens", "umidade", "agua", "pressao", "ondaPeriodo"]) r[k] = media(validos(horas, k));
+    for (const k of ["temp", "sensacao", "nuvens", "umidade", "agua", "pressao", "ondaPeriodo", "chuva24", "chuvaAnterior", "mare", "mareRel", "mareTend"]) r[k] = media(validos(horas, k));
     for (const k of ["chuvaProb", "chuvaMm", "vento", "rajada", "ventoAreia", "uv", "ondaMar", "onda", "forca", "codigo"]) r[k] = maximo(validos(horas, k));
     r.pressaoDelta = minimo(validos(horas, "pressaoDelta"));
     r.ventoDir = mediaDirecao(horas, "ventoDir");
@@ -158,6 +188,9 @@
       const forte = limitar((v.vento || 0) / 20, 0, 1); // vento fraco não importa de onde vem
       vento = limitar(vento - 35 * forte * alinhamento(v.ventoDir, praia.frente), 0, 100);
     }
+    const limpeza = qualidadeDaAgua(praia);
+    const entorno = BS.entorno ? BS.entorno(praia) : {};
+    const fixa = (x) => (ok(x) ? x : null);
     return {
       ondas: curva(perfil.ondas, v.forca),
       sensacao: curva(CURVAS.sensacao, v.sensacao),
@@ -167,6 +200,12 @@
       agua: curva(CURVAS.agua, v.agua),
       uv: curva(CURVAS.uv, v.uv),
       pressao: curva(CURVAS.pressao, v.pressaoDelta),
+      limpeza: limpeza ? 100 * (1 - limpeza.ruins.length / limpeza.pontos.length) : null,
+      posChuva: curva(CURVAS.posChuva, v.chuvaAnterior),
+      mare: curva(CURVAS.mare, v.mareRel),
+      restaurantes: fixa(entorno.restaurantes),
+      passeios: fixa(entorno.passeios),
+      estrutura: fixa(entorno.estrutura),
     };
   }
 
@@ -180,16 +219,18 @@
 
   function travas(praia, v, perfil) {
     const t = [];
-    if (v.codigo >= 95) t.push({ teto: 1.5, texto: "Risco de trovoada: saia da água e da areia" });
-    if (v.chuvaMm >= 4) t.push({ teto: 3, texto: "Chuva forte prevista" });
-    else if (v.chuvaMm >= 1) t.push({ teto: 5, texto: "Chuva prevista" });
-    if (v.forca >= perfil.marPerigoso) t.push({ teto: 4, texto: "Mar agitado para este perfil" });
-    if (v.rajada >= 60) t.push({ teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
+    if (v.codigo >= 95) t.push({ cat: "clima", teto: 1.5, texto: "Risco de trovoada: saia da água e da areia" });
+    if (v.chuvaMm >= 4) t.push({ cat: "clima", teto: 3, texto: "Chuva forte prevista" });
+    else if (v.chuvaMm >= 1) t.push({ cat: "clima", teto: 5, texto: "Chuva prevista" });
+    if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Mar agitado para este perfil" });
+    if (v.rajada >= 60) t.push({ cat: "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
+    if (v.chuva24 >= 20) t.push({ cat: "mar", teto: 5, texto: `${Math.round(v.chuva24)} mm de chuva nas 24 h anteriores: evite entrar no mar` });
     const agua = qualidadeDaAgua(praia);
     if (agua && agua.ruins.length) {
       const todos = agua.ruins.length === agua.pontos.length;
       // Todos os pontos impróprios: teto 4. Só parte deles: o teto sobe na proporção dos pontos próprios.
       t.push({
+        cat: "mar",
         teto: 9 - (5 * agua.ruins.length) / agua.pontos.length,
         texto: todos ? "Água imprópria para banho no último laudo do IMA"
           : `Água imprópria em ${agua.ruins.length} de ${agua.pontos.length} pontos de coleta do IMA`,
@@ -198,31 +239,62 @@
     return t;
   }
 
-  /** Nota de uma praia para valores já agregados. Devolve null se faltar dado essencial. */
-  function avaliar(praia, v, perfilId) {
+  const arredondar = (x) => Math.round(x * 10) / 10;
+
+  /** Nota de uma categoria, ou null se faltar metade dos dados (enganaria mais do que ajudaria). */
+  function avaliarCategoria(id, perfil, subs, alertas) {
+    const pesos = perfil.pesos[id];
+    const fatores = Object.keys(pesos).map((f) => ({ id: f, nome: FATORES[f], peso: pesos[f], sub: subs[f] }));
+    const comDado = fatores.filter((f) => f.sub !== null);
+    const total = comDado.reduce((s, f) => s + f.peso, 0);
+    if (total < 50) return { id, nome: CATEGORIAS[id], nota: null, fatores };
+    const media = comDado.reduce((s, f) => s + f.sub * f.peso, 0) / total;
+    let valor = media;
+    if (id !== "atracoes") {
+      const principais = comDado.filter((f) => f.peso >= PESO_MINIMO_PRINCIPAL);
+      const pior = Math.min(...principais.map((f) => f.sub));
+      valor = (1 - PESO_PIOR_FATOR) * media + PESO_PIOR_FATOR * pior;
+    }
+    const tetos = alertas.filter((a) => a.cat === id).map((a) => a.teto);
+    return { id, nome: CATEGORIAS[id], nota: Math.min(valor / 10, ...tetos), fatores };
+  }
+
+  /**
+   * Nota de uma praia para valores já agregados. Devolve null se não der para avaliar o clima.
+   * pesosCategoria: {clima, mar, atracoes} para trocar os pesos do perfil (qualquer escala).
+   */
+  function avaliar(praia, v, perfilId, pesosCategoria) {
     const perfil = PERFIS[perfilId] || PERFIS.geral;
     const subs = subnotas(praia, v, perfil);
-    const fatores = Object.keys(perfil.pesos).map((id) => ({ id, nome: FATORES[id], peso: perfil.pesos[id], sub: subs[id] }));
-    const comDado = fatores.filter((f) => f.sub !== null);
-    const pesoTotal = comDado.reduce((s, f) => s + f.peso, 0);
-    // Sem pelo menos 60% do peso, a nota enganaria mais do que ajudaria.
-    if (pesoTotal < 60) return null;
-
-    const base = comDado.reduce((s, f) => s + f.sub * f.peso, 0) / pesoTotal;
-    const principais = comDado.filter((f) => f.peso >= PESO_MINIMO_PRINCIPAL);
-    const pior = principais.reduce((a, b) => (b.sub < a.sub ? b : a));
-    const semTrava = ((1 - PESO_PIOR_FATOR) * base + PESO_PIOR_FATOR * pior.sub) / 10;
     const alertas = travas(praia, v, perfil);
-    const nota = Math.min(semTrava, ...alertas.map((a) => a.teto));
+    const categorias = {};
+    for (const id of Object.keys(CATEGORIAS)) categorias[id] = avaliarCategoria(id, perfil, subs, alertas);
+    if (categorias.clima.nota === null) return null;
+
+    const soma = (p) => Object.values(categorias).reduce((s, c) => s + (c.nota === null ? 0 : p[c.id]), 0);
+    let pesos = pesosCategoria || perfil.categorias;
+    if (!(soma(pesos) > 0)) pesos = perfil.categorias;
+    const total = soma(pesos);
+    let media = 0;
+    for (const c of Object.values(categorias)) {
+      c.peso = c.nota === null ? 0 : (100 * pesos[c.id]) / total;
+      if (c.nota !== null) media += (c.nota * c.peso) / 100;
+    }
+    // Só segura a nota quem tem peso: quem zera "mar" não quer ser limitado por ele.
+    const essenciais = [categorias.clima, categorias.mar].filter((c) => c.peso > 0);
+    const limite = Math.min(...essenciais.map((c) => c.nota + FOLGA));
+    const bruta = Math.min(media, limite);
+    const nota = Math.min(bruta, ...alertas.map((a) => a.teto));
+    for (const c of Object.values(categorias)) if (c.nota !== null) c.nota = arredondar(c.nota);
 
     return {
-      nota: Math.round(nota * 10) / 10,
-      base: base / 10,
-      pior,
-      fatores,
+      nota: arredondar(nota),
+      base: bruta, // desempata praias seguradas pelo mesmo teto
+      segurada: media > limite && nota === bruta ? essenciais.reduce((a, b) => (b.nota < a.nota ? b : a)).nome : null,
+      categorias,
+      fatores: Object.values(categorias).flatMap((c) => c.fatores),
       alertas,
       valores: v,
-      faltando: fatores.filter((f) => f.sub === null).map((f) => f.nome),
     };
   }
 
@@ -251,7 +323,7 @@
   }
 
   Object.assign(BS, {
-    PERFIS, FATORES, NIVEIS, CURVAS,
+    PERFIS, FATORES, CATEGORIAS, NIVEIS, CURVAS,
     curva, alinhamento, ondaNaPraia, ventoNaPraia, horaNaPraia, agregar, qualidadeDaAgua, avaliar, nivel, montarIntervalos,
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);
