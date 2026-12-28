@@ -1,28 +1,20 @@
 :root {
   color-scheme: light dark;
-  --plano: #f3f7f8;
-  --superficie: #ffffff;
-  --tinta: #14262d;
-  --tinta-2: #55686f;
-  --linha: #dde6e9;
-  --acento: #1b64be;
-  --trilho: #e3ebee;
-  --sombra: 0 1px 2px rgb(20 38 45 / .06);
-  --evite: #c4302f;
+  --plano: light-dark(#f3f7f8, #0c1417);
+  --superficie: light-dark(#ffffff, #152024);
+  --tinta: light-dark(#14262d, #e9f0f2);
+  --tinta-2: light-dark(#55686f, #9db0b7);
+  --linha: light-dark(#dde6e9, #2a393f);
+  --acento: light-dark(#1b64be, #84b9f3);
+  --trilho: light-dark(#e3ebee, #2a393f);
+  --sombra: 0 1px 2px light-dark(rgb(20 38 45 / .06), transparent);
+  --evite: light-dark(#c4302f, #eb6263);
+  --agua: light-dark(#cfe4ec, #10262f);
+  --terra: light-dark(#f6f4ea, #2c3a34);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --plano: #0c1417;
-    --superficie: #152024;
-    --tinta: #e9f0f2;
-    --tinta-2: #9db0b7;
-    --linha: #2a393f;
-    --acento: #84b9f3;
-    --trilho: #2a393f;
-    --sombra: none;
-    --evite: #eb6263;
-  }
-}
+/* Quem hospeda a página pode forçar o tema. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 body {
@@ -110,6 +102,8 @@ main[aria-busy="true"] { opacity: .5; }
 @media (min-width: 860px) { #mapa { height: 800px; } }
 @media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.85) saturate(.6); } }
 .leaflet-container a { color: #0b57a4; }
+#mapa.sem-ruas { background: var(--agua); }
+.terra { fill: var(--terra); fill-opacity: 1; stroke: var(--tinta-2); stroke-width: 1; }
 .pino { display: grid; place-items: center; border-radius: 999px; border: 2px solid var(--superficie); box-shadow: 0 1px 4px rgb(0 0 0 / .4); font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pino.escolhido { outline: 3px solid var(--tinta); }
 .legenda { margin-top: 12px; font-size: .82rem; color: var(--tinta-2); }
@@ -193,6 +187,8 @@ dialog::backdrop { background: rgb(8 18 22 / .55); overflow: hidden; overscroll-
 .colunas button[aria-pressed="true"] { color: var(--tinta); font-weight: 650; }
 .colunas button span { border-top: 1px solid var(--linha); width: 100%; text-align: center; padding-top: 2px; }
 .locais { margin: 4px 0 0; padding-left: 20px; }
+.botao { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--linha); border-radius: 10px; text-decoration: none; }
+.botao:hover { border-color: var(--acento); }
 .links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
 
 #dica { position: fixed; z-index: 10; pointer-events: none; max-width: 260px; padding: 8px 12px; border-radius: 10px; background: var(--superficie); border: 1px solid var(--linha); box-shadow: 0 4px 16px rgb(0 0 0 / .2); font-size: .88rem; }

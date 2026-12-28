@@ -102,6 +102,17 @@
     });
   }
 
+  /** Baixa tempo e mar. Falha se o tempo falhar; sem o mar, devolve mar: null. */
+  async function baixar() {
+    const ids = Object.keys(BS.PONTOS_MAR);
+    const [tempo, mar] = await Promise.allSettled([
+      buscarJson(montarUrl(URL_TEMPO, BS.PRAIAS, VARS_TEMPO)),
+      buscarJson(montarUrl(URL_MAR, ids.map((id) => BS.PONTOS_MAR[id]), VARS_MAR, { cell_selection: "sea" })),
+    ]);
+    if (tempo.status === "rejected") throw tempo.reason;
+    return { quando: Date.now(), tempo: tempo.value, mar: mar.status === "fulfilled" ? mar.value : null };
+  }
+
   function lerCache() {
     try {
       const c = JSON.parse(localStorage.getItem(CHAVE));
@@ -119,21 +130,21 @@
     const montar = (c, velho) => ({
       horas: combinar(BS.PRAIAS, c.tempo, ids, c.mar), quando: c.quando, velho, semMar: !c.mar,
     });
+    // Cópia com a previsão gravada (scripts/artefato.mjs), para onde a página não pode acessar a internet.
+    if (BS.PREVISAO_GRAVADA) return montar(await (await fetch(BS.PREVISAO_GRAVADA)).json(), false);
     if (cache && !forcar && Date.now() - cache.quando < VALIDADE_MS) return montar(cache, false);
 
-    const [tempo, mar] = await Promise.allSettled([
-      buscarJson(montarUrl(URL_TEMPO, BS.PRAIAS, VARS_TEMPO)),
-      buscarJson(montarUrl(URL_MAR, ids.map((id) => BS.PONTOS_MAR[id]), VARS_MAR, { cell_selection: "sea" })),
-    ]);
-    if (tempo.status === "rejected") {
+    let novo;
+    try {
+      novo = await baixar();
+    } catch (e) {
       if (cache) return montar(cache, true);
-      throw tempo.reason;
+      throw e;
     }
-    const novo = { quando: Date.now(), tempo: tempo.value, mar: mar.status === "fulfilled" ? mar.value : null };
     // Não guarda resposta sem o mar: a próxima abertura deve tentar de novo.
     if (novo.mar) try { localStorage.setItem(CHAVE, JSON.stringify(novo)); } catch { /* sem espaço ou modo privado */ }
     return montar(novo, false);
   }
 
-  Object.assign(BS, { carregar, combinar, montarUrl, VARS_TEMPO, VARS_MAR, URL_TEMPO, URL_MAR, VALIDADE_MS });
+  Object.assign(BS, { carregar, baixar, combinar, montarUrl, VARS_TEMPO, VARS_MAR, URL_TEMPO, URL_MAR, VALIDADE_MS });
 })(typeof globalThis !== "undefined" ? globalThis : window);

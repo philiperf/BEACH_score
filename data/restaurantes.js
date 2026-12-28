@@ -3,6 +3,8 @@
  *
  * preco  $ até R$ 50 · $$ R$ 50 a 100 · $$$ R$ 100 a 150 · $$$$ acima de R$ 150, por pessoa
  * valor  quanto pesa na nota: 1 = indicação forte, 0.7 = boa indicação, 0.6 = vale mais pela vista
+ * aval   só nos que vieram de fora da lista original: quem indicou. Entram com dois sinais independentes
+ *        (chefs, prêmio, imprensa), sendo ao menos um chef. Prêmio sozinho não basta.
  * A distância até a praia usa o centro do bairro (BAIRROS), não o endereço exato.
  */
 (function (raiz) {
@@ -16,6 +18,7 @@
     "Córrego Grande": [-27.599, -48.498],
     "Costa da Lagoa": [-27.555, -48.461],
     "Itacorubi": [-27.583, -48.497],
+    "Jurerê": [-27.44, -48.495],
     "Lagoa da Conceição": [-27.6045, -48.466],
     "Pântano do Sul": [-27.7815, -48.508],
     "Ribeirão da Ilha": [-27.7194, -48.5635],
@@ -68,5 +71,10 @@
     { nome: "Marinera Musica y Paella", tipo: "Comida Espanhola", bairro: "Sambaqui", preco: "$$$", valor: 0.6, vista: true },
     { nome: "Rose Sunset Bar e Restaurante", tipo: "Restaurante Geral", bairro: "Santo Antônio de Lisboa", preco: "$$$$", valor: 0.6, vista: true },
     { nome: "Nacanoa Restaurante", tipo: "Mar", bairro: "Ribeirão da Ilha", preco: "$$$", valor: 0.6, vista: true },
+    // Fora da lista original (pesquisa de 27/12/2026).
+    { nome: "Osli", tipo: "Alta gastronomia", bairro: "Centro", preco: "", valor: 0.7, aval: "Indicação de Dani Damasceno (Ponta dos Ganchos) e 5º no Prêmio Bom Gourmet SC 2026" },
+    { nome: "Artusi", tipo: "Italiano", bairro: "Centro", preco: "", valor: 0.7, aval: "Indicação de Dani Damasceno (Ponta dos Ganchos) e melhor italiano no Prêmio Bom Gourmet SC 2026" },
+    { nome: "Forneria Catarina", tipo: "Pizza", bairro: "Santa Mônica", preco: "", valor: 0.7, aval: "Indicação de Dani Damasceno (Ponta dos Ganchos) e vencedora no Prêmio Bom Gourmet SC 2026" },
+    { nome: "Rocca", tipo: "Cozinha autoral", bairro: "Jurerê", preco: "", valor: 0.7, aval: "Indicação de Felipe Silva (Osli) e do guia de verão da CBN. Confirme se está aberto" },
   ];
 })(typeof globalThis !== "undefined" ? globalThis : window);

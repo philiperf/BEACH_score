@@ -2,9 +2,9 @@
  * Motor da nota (0 a 10). Funções puras, sem DOM nem rede.
  *
  * 1. Cada fator vira uma subnota de 0 a 100 por uma curva (interpolação linear entre pontos).
- * 2. Os fatores formam três notas: clima, mar e atrações. Em clima e mar, a nota é 70% a média
+ * 2. Os fatores formam quatro notas: clima, mar, atrações e acesso. Em clima e mar, a nota é 70% a média
  *    ponderada e 30% o pior fator principal: sol a 14 °C não pode virar um clima 8.
- * 3. A nota final é a média ponderada das três, mas nunca passa de FOLGA pontos acima da pior
+ * 3. A nota final é a média ponderada das quatro, mas nunca passa de FOLGA pontos acima da pior
  *    entre clima e mar: restaurante bom não salva praia com mar bravo.
  * 4. Travas de segurança limitam o teto (raios, chuva forte, mar perigoso, vendaval, água imprópria).
  */
@@ -48,40 +48,47 @@
     restaurantes: "Restaurantes",
     passeios: "Passeios",
     estrutura: "Estrutura",
+    lotacao: "Lotação da praia",
+    transito: "Trânsito",
+    vagas: "Estacionamento",
+    chegada: "Chegada à areia",
   };
-  const CATEGORIAS = { clima: "Clima", mar: "Mar e areia", atracoes: "Atrações" };
+  const CATEGORIAS = { clima: "Clima", mar: "Mar e areia", atracoes: "Atrações", acesso: "Acesso e lotação" };
 
   // Pesos em %: `categorias` soma 100, e os fatores de cada categoria também.
   const PERFIS = {
     geral: {
       nome: "Banho e areia",
-      categorias: { clima: 40, mar: 45, atracoes: 15 },
+      categorias: { clima: 36, mar: 40, atracoes: 12, acesso: 12 },
       pesos: {
         clima: { sensacao: 34, chuva: 34, nuvens: 18, uv: 10, pressao: 4 },
         mar: { ondas: 34, vento: 22, agua: 16, limpeza: 14, posChuva: 9, mare: 5 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
+        acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
       },
       ondas: [[0.5, 100], [0.8, 85], [1.2, 60], [1.6, 32], [2, 12], [2.5, 0]],
       marPerigoso: 2,
     },
     familia: {
       nome: "Família com crianças",
-      categorias: { clima: 38, mar: 44, atracoes: 18 },
+      categorias: { clima: 34, mar: 40, atracoes: 13, acesso: 13 },
       pesos: {
         clima: { sensacao: 32, chuva: 32, uv: 20, nuvens: 12, pressao: 4 },
         mar: { ondas: 40, vento: 18, limpeza: 16, agua: 14, posChuva: 8, mare: 4 },
         atracoes: { estrutura: 45, restaurantes: 30, passeios: 25 },
+        acesso: { lotacao: 35, transito: 25, vagas: 20, chegada: 20 },
       },
       ondas: [[0.25, 100], [0.5, 82], [0.8, 48], [1.1, 20], [1.5, 0]],
       marPerigoso: 1.3,
     },
     surf: {
       nome: "Surf",
-      categorias: { clima: 20, mar: 75, atracoes: 5 },
+      categorias: { clima: 19, mar: 70, atracoes: 4, acesso: 7 },
       pesos: {
         clima: { chuva: 35, sensacao: 35, uv: 12, nuvens: 10, pressao: 8 },
         mar: { ondas: 52, vento: 28, agua: 8, limpeza: 5, posChuva: 4, mare: 3 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
+        acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
       },
       ondas: [[0.3, 0], [0.7, 42], [1, 78], [1.3, 100], [2, 100], [2.5, 75], [3.2, 35], [4, 5]],
       marPerigoso: 3.2,
@@ -172,6 +179,8 @@
    */
   function agregar(horas) {
     const r = {};
+    const t = media(validos(horas, "t"));
+    if (t !== null) r.t = t + 1800; // meio do intervalo
     for (const k of ["temp", "sensacao", "nuvens", "umidade", "agua", "pressao", "ondaPeriodo", "chuva24", "chuvaAnterior", "mare", "mareRel", "mareTend"]) r[k] = media(validos(horas, k));
     for (const k of ["chuvaProb", "chuvaMm", "vento", "rajada", "ventoAreia", "uv", "ondaMar", "onda", "forca", "codigo"]) r[k] = maximo(validos(horas, k));
     r.pressaoDelta = minimo(validos(horas, "pressaoDelta"));
@@ -250,7 +259,7 @@
     if (total < 50) return { id, nome: CATEGORIAS[id], nota: null, fatores };
     const media = comDado.reduce((s, f) => s + f.sub * f.peso, 0) / total;
     let valor = media;
-    if (id !== "atracoes") {
+    if (id === "clima" || id === "mar") {
       const principais = comDado.filter((f) => f.peso >= PESO_MINIMO_PRINCIPAL);
       const pior = Math.min(...principais.map((f) => f.sub));
       valor = (1 - PESO_PIOR_FATOR) * media + PESO_PIOR_FATOR * pior;
@@ -261,15 +270,22 @@
 
   /**
    * Nota de uma praia para valores já agregados. Devolve null se não der para avaliar o clima.
-   * pesosCategoria: {clima, mar, atracoes} para trocar os pesos do perfil (qualquer escala).
+   * pesosCategoria: {clima, mar, atracoes, acesso} para trocar os pesos do perfil (qualquer escala).
+   * movimento: "vazia", "normal", "cheia" ou "auto" (relato local em data/movimento.js).
    */
-  function avaliar(praia, v, perfilId, pesosCategoria) {
+  function avaliar(praia, v, perfilId, pesosCategoria, movimento) {
     const perfil = PERFIS[perfilId] || PERFIS.geral;
     const subs = subnotas(praia, v, perfil);
     const alertas = travas(praia, v, perfil);
     const categorias = {};
-    for (const id of Object.keys(CATEGORIAS)) categorias[id] = avaliarCategoria(id, perfil, subs, alertas);
+    categorias.clima = avaliarCategoria("clima", perfil, subs, alertas);
     if (categorias.clima.nota === null) return null;
+    const acesso = BS.estimarAcesso(praia, v.t, categorias.clima.nota, movimento); // dia feio esvazia a praia
+    Object.assign(subs, acesso.subs);
+    for (const id of ["mar", "atracoes", "acesso"]) categorias[id] = avaliarCategoria(id, perfil, subs, alertas);
+    // Praia vazia porque o dia está ruim não é vantagem: o acesso não puxa a nota para cima do clima e do mar.
+    const doDia = [categorias.clima.nota, categorias.mar.nota].filter(ok);
+    if (categorias.acesso.nota !== null) categorias.acesso.nota = Math.min(categorias.acesso.nota, Math.min(...doDia) + FOLGA);
 
     const soma = (p) => Object.values(categorias).reduce((s, c) => s + (c.nota === null ? 0 : p[c.id]), 0);
     let pesos = pesosCategoria || perfil.categorias;
@@ -295,6 +311,7 @@
       fatores: Object.values(categorias).flatMap((c) => c.fatores),
       alertas,
       valores: v,
+      acesso,
     };
   }
 

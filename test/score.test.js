@@ -2,7 +2,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 require("../js/praias.js");
 require("../data/restaurantes.js");
+require("../data/atracoes.js");
 require("../js/atracoes.js");
+require("../js/acesso.js");
 require("../js/score.js");
 require("../js/dados.js");
 const BS = globalThis.BeachScore;
@@ -13,9 +15,11 @@ const HORA_BOA = {
   pressao: 1015, pressaoDelta: 0, vento: 10, ventoDir: 60, rajada: 16, uv: 5,
   ondaMar: 0.8, ondaDir: 100, ondaPeriodo: 8, agua: 24, chuva24: 0, chuvaAnterior: 0, mare: 0, mareRel: 0.5, mareTend: 0.1,
 };
-const nota = (id, muda = {}, perfil = "geral", pesos) => {
+// Quarta-feira de julho às 11h (UTC-3): fora de temporada.
+HORA_BOA.t = Date.UTC(2026, 6, 15, 14) / 1000;
+const nota = (id, muda = {}, perfil = "geral", pesos, movimento) => {
   const p = Object.assign({}, praia(id), muda.praia);
-  return BS.avaliar(p, BS.agregar([BS.horaNaPraia(p, { ...HORA_BOA, ...muda })]), perfil, pesos);
+  return BS.avaliar(p, BS.agregar([BS.horaNaPraia(p, { ...HORA_BOA, ...muda })]), perfil, pesos, movimento);
 };
 
 test("catálogo: ids únicos, pontos de mar existentes, coordenadas na ilha", () => {
@@ -49,9 +53,9 @@ test("dia bom é excelente; dia frio com sol não é bom", () => {
 });
 
 test("cada fator piorado derruba a nota", () => {
-  const ref = nota("mole").nota;
+  const ref = nota("mole").base; // sem arredondar: maré e pressão mexem em centésimos
   for (const pior of [{ sensacao: 17 }, { chuvaProb: 80 }, { vento: 40, rajada: 55 }, { nuvens: 100 }, { uv: 12 }, { agua: 17 }, { chuvaAnterior: 30 }, { mareRel: 1 }, { ondaMar: 2.2 }, { pressaoDelta: -4 }]) {
-    assert.ok(nota("mole", pior).nota < ref, JSON.stringify(pior));
+    assert.ok(nota("mole", pior).base < ref, JSON.stringify(pior));
   }
 });
 
@@ -85,23 +89,23 @@ test("sem dado do mar a categoria some e o resto é repesado; sem clima não há
   const r = nota("mole", { ondaMar: null, agua: null, mareRel: null });
   assert.equal(r.categorias.mar.nota, null);
   assert.equal(r.categorias.mar.peso, 0);
-  assert.ok(Math.abs(r.categorias.clima.peso + r.categorias.atracoes.peso - 100) < 1e-9);
+  assert.ok(Math.abs(r.categorias.clima.peso + r.categorias.atracoes.peso + r.categorias.acesso.peso - 100) < 1e-9);
   assert.equal(nota("mole", { sensacao: null, chuvaProb: null, chuvaMm: null }), null);
 });
 
-test("nota final: média ponderada das três, limitada a 1,5 acima da pior entre clima e mar", () => {
+test("nota final: média ponderada das quatro, limitada a 1,5 acima da pior entre clima e mar", () => {
   const r = nota("mole");
   const c = r.categorias;
-  const media = (c.clima.nota * 40 + c.mar.nota * 45 + c.atracoes.nota * 15) / 100;
+  const media = (c.clima.nota * 36 + c.mar.nota * 40 + c.atracoes.nota * 12 + c.acesso.nota * 12) / 100;
   assert.ok(Math.abs(r.nota - media) <= 0.11, `${r.nota} x ${media}`);
   const bravo = nota("joaquina", { ondaMar: 1.9, ondaDir: 140, vento: 38, rajada: 55, ventoDir: 140 });
   assert.ok(bravo.nota <= bravo.categorias.mar.nota + 1.5 + 0.05);
 });
 
 test("pesos do usuário: só clima, e tudo zero volta ao perfil", () => {
-  const so = nota("mole", {}, "geral", { clima: 100, mar: 0, atracoes: 0 });
+  const so = nota("mole", {}, "geral", { clima: 100, mar: 0, atracoes: 0, acesso: 0 });
   assert.equal(so.nota, so.categorias.clima.nota);
-  assert.equal(nota("mole", {}, "geral", { clima: 0, mar: 0, atracoes: 0 }).nota, nota("mole").nota);
+  assert.equal(nota("mole", {}, "geral", { clima: 0, mar: 0, atracoes: 0, acesso: 0 }).nota, nota("mole").nota);
 });
 
 test("atrações: toda praia tem foco válido, todo restaurante tem bairro conhecido", () => {
@@ -187,4 +191,50 @@ test("chuva anterior soma as 24 h até a hora avaliada", () => {
   const [h] = BS.combinar([praia("mole")], [{ hourly }], [], null);
   assert.equal(h[50].chuva24, 6); // a chuva das 50 às 51 h (carimbo 51) ainda não caiu
   assert.equal(h[50].chuvaAnterior, 6 + 0.4 * 10);
+});
+
+const em = (iso) => Date.parse(`${iso}-03:00`) / 1000;
+
+test("calendário: Carnaval, feriado, temporada e hora local", () => {
+  const c = (iso) => BS.calendario(em(iso));
+  assert.equal(c("2027-02-09T12:00:00").epoca, 1); // terça de Carnaval de 2027
+  assert.ok(c("2027-02-11T12:00:00").epoca < 1);
+  assert.equal(c("2026-04-03T12:00:00").folga, true); // Sexta-feira Santa de 2026
+  assert.equal(c("2026-12-28T23:30:00").hora, 23.5);
+  assert.equal(c("2026-12-28T12:00:00").epoca, 1);
+  assert.ok(c("2026-07-15T12:00:00").dia < c("2026-07-18T12:00:00").dia);
+});
+
+test("acesso: praia cheia no verão à tarde, vazia no inverno e com chuva", () => {
+  const lot = (id, iso, clima = 8, modo = "normal") => BS.estimarAcesso(praia(id), em(iso), clima, modo).lotacao;
+  const pico = lot("canasvieiras", "2027-01-02T15:00:00");
+  assert.ok(pico > 0.9);
+  assert.ok(lot("canasvieiras", "2026-07-15T15:00:00") < 0.2);
+  assert.ok(lot("canasvieiras", "2027-01-02T15:00:00", 1) < pico / 2);
+  assert.ok(lot("canasvieiras", "2027-01-02T07:00:00") < pico / 2);
+  assert.ok(lot("canasvieiras", "2027-01-02T15:00:00", 8, "vazia") < pico);
+  assert.ok(nota("mole", {}, "geral", null, "cheia").categorias.acesso.nota <= nota("mole", {}, "geral", null, "vazia").categorias.acesso.nota);
+  for (const p of BS.PRAIAS) for (const s of Object.values(BS.estimarAcesso(p, em("2027-01-02T15:00:00"), 8, "cheia").subs)) assert.ok(s >= 0 && s <= 100, p.id);
+});
+
+test("relato de movimento vale na data e some com os dias", () => {
+  const original = BS.MOVIMENTO;
+  BS.MOVIMENTO = { data: "2026-12-28", dias: 7, texto: "", regioes: { Norte: 0.9, Leste: 0.8, Sul: 0.5 }, praias: { "barra-da-lagoa": 1 } };
+  try {
+    const f = (id, iso) => BS.fatorMovimento(praia(id), em(iso), "auto");
+    assert.equal(f("campeche", "2026-12-28T00:00:00"), 0.5);
+    assert.equal(f("barra-da-lagoa", "2026-12-28T12:00:00"), 1);
+    assert.ok(f("campeche", "2026-12-31T00:00:00") > 0.5 && f("campeche", "2026-12-31T00:00:00") < 1);
+    assert.equal(f("campeche", "2027-01-05T00:00:00"), 1);
+    assert.equal(f("campeche", "2026-12-20T00:00:00"), 1);
+  } finally { BS.MOVIMENTO = original; }
+});
+
+test("filtro de votos: poucos votos não passam, e muitos votos pesam mais que nota perfeita", () => {
+  assert.equal(BS.passaNoFiltro({ google: [5, 20] }), false);
+  assert.equal(BS.passaNoFiltro({ google: [4.4, 20000] }), false);
+  assert.equal(BS.passaNoFiltro({ google: [4.8, 8000] }), true);
+  assert.ok(BS.notaAjustada([4.8, 8000]) > BS.notaAjustada([5, 20]));
+  assert.ok(!BS.entorno(praia("lagoinha-do-leste")).atracoes.some((a) => a.nome.includes("Coroa")));
+  for (const id of Object.keys(BS.VOTOS_PRAIA)) assert.ok(praia(id), id);
 });

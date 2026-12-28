@@ -53,6 +53,15 @@
     Object.assign(p, { focos, passeios, estrutura });
   }
 
+  // Filtro das atrações com voto. Poucos votos puxam a nota para a média do Google, então
+  // 5,0 com 20 avaliações perde para 4,8 com 8 mil.
+  const MEDIA_GOOGLE = 4.6;
+  const VOTOS_PRIOR = 500;
+  const VOTOS_MINIMOS = 500;
+  const NOTA_MINIMA = 4.65;
+  BS.notaAjustada = ([nota, votos]) => (nota * votos + MEDIA_GOOGLE * VOTOS_PRIOR) / (votos + VOTOS_PRIOR);
+  BS.passaNoFiltro = (a) => a.google[1] >= VOTOS_MINIMOS && BS.notaAjustada(a.google) >= NOTA_MINIMA;
+
   const RAIO_KM = 8; // além disso, o restaurante não entra na lista da praia
   const MEIA_VIDA_KM = 2.5; // a cada 2,5 km o restaurante vale metade
 
@@ -62,7 +71,7 @@
     return 6371 * Math.hypot(x, (bLat - aLat) * rad);
   }
 
-  /** Subnotas (0 a 100) de restaurantes, passeios e estrutura, e os restaurantes próximos. */
+  /** Subnotas (0 a 100) de restaurantes, passeios e estrutura, e os restaurantes e atrações próximos. */
   const memoria = new Map();
   BS.entorno = function (praia) {
     if (memoria.has(praia.id)) return memoria.get(praia.id);
@@ -73,10 +82,15 @@
     // Praia de trilha ou barco: o restaurante fica para depois do passeio, vale menos.
     const alcance = praia.acesso === "facil" ? 1 : 0.5;
     const soma = alcance * perto.reduce((s, r) => s + r.valor * 0.5 ** (r.km / MEIA_VIDA_KM), 0);
+    const atracoes = (BS.ATRACOES || []).filter(BS.passaNoFiltro)
+      .map((a) => Object.assign({ km: distanciaKm(praia.lat, praia.lon, a.lat, a.lon) }, a))
+      .filter((a) => a.km <= RAIO_KM).sort((a, b) => a.km - b.km);
+    const votadas = atracoes.reduce((s, a) => s + 0.5 ** (a.km / MEIA_VIDA_KM), 0);
     const e = {
       perto,
+      atracoes,
       restaurantes: 20 + 80 * (1 - Math.exp(-soma / 2)), // piso 20: não ter indicação não prova que não há onde comer
-      passeios: [25, 60, 80, 100][Math.min(3, praia.passeios.length)],
+      passeios: 25 + 75 * (1 - Math.exp(-(0.5 * praia.passeios.length + votadas) / 1.2)),
       estrutura: [10, 45, 75, 100][praia.estrutura],
     };
     memoria.set(praia.id, e);
