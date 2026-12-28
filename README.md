@@ -1,6 +1,8 @@
 # Beach Score
 
-Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, em intervalos de x em x horas.
+Notas de 0 a 10 para as praias e lagoas da Ilha de Florianópolis, agora e nos próximos dias, em intervalos de x em x horas.
+
+**Abrir: <https://philiperf.github.io/BEACH_score/>**
 
 - Ranking e mapa do horário escolhido, com a explicação de cada nota.
 - Mapa com relevo e camadas de notas, vento (direção, velocidade e fluxo animado), temperatura do ar e da água. No site, também com ruas.
@@ -8,14 +10,15 @@ Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos 
 - Quatro notas por praia (clima, mar e areia, atrações, acesso e lotação), com pesos ajustáveis.
 - Foco de cada praia, atrações bem avaliadas, restaurantes próximos e rota no Waze ou Google Maps.
 - Três perfis: banho e areia, família com crianças e surf.
+- Link de uma praia e horário para mandar no WhatsApp, favoritas, praias perto de você e melhores lugares para o pôr do sol.
+- Instala no celular e abre sem sinal, com a última previsão (`manifest.webmanifest` e `sw.js`). A localização é usada só no aparelho, nunca gravada nem enviada.
 
 ## Como abrir
 
 Não precisa instalar nada nem ter chave de API.
 
 - **No computador:** `npm start` e abra <http://localhost:8080>. Abrir o `index.html` com dois cliques também funciona, mas o mapa de ruas pode não carregar.
-- **Na internet, de graça:** no GitHub, em *Settings → Pages*, escolha *Deploy from a branch*, a branch principal e a pasta `/ (root)`.
-
+- **Na internet:** o GitHub Pages publica a branch `main` a cada push.
 - **Onde a página não pode acessar a internet** (artefatos do Claude, por exemplo): `node scripts/artefato.mjs` gera `dist/`, com a previsão gravada. Ela vale por até 7 dias e não se atualiza sozinha.
 
 ## De onde vêm os dados
@@ -30,25 +33,34 @@ Não precisa instalar nada nem ter chave de API.
 | Atrações bem avaliadas | Votos do Google e Tripadvisor, via Wanderlog | À mão, em `data/atracoes.js` |
 | Foco, passeios, estrutura e faixa de areia | Avaliação editorial | À mão, em `js/atracoes.js` |
 | Procura, vagas e chegada de cada praia | Avaliação editorial | À mão, em `js/acesso.js` |
-| Movimento fora do normal | Relato de quem está na ilha | À mão, em `data/movimento.js`; perde efeito em 7 dias |
+| Época cheia ou vazia | Contagens da Polícia Militar Rodoviária na SC-401, via imprensa | À mão, em `js/acesso.js` e `data/movimento.js` |
+| Avisos de estacionamento | Notícias com data e link; não mudam a nota | À mão, em `data/movimento.js` |
+| Nascer e pôr do sol | Fórmula da NOAA | Calculado na página, em `js/sol.js` |
 
 O uso gratuito da Open-Meteo é para fins não comerciais.
 
-A Action só roda depois que o workflow estiver na branch principal. Para atualizar à mão: `npm run balneabilidade`.
+Para atualizar os laudos à mão: `npm run balneabilidade`.
 
 ## Como a nota é calculada
 
 1. Cada fator recebe uma subnota de 0 a 100 por uma curva.
 2. Os fatores formam quatro notas: **clima**, **mar e areia**, **atrações** e **acesso e lotação**. Em clima e mar, a nota é 70% a média ponderada e 30% o pior fator importante.
 3. A **nota final** é a média ponderada das quatro, mas nunca passa de 1,5 ponto acima da pior entre clima e mar.
-4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; mar agitado ou água toda imprópria 4; praia de baía sem coleta do IMA 6,5; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
+4. Riscos limitam o máximo: trovoada 1,5; chuva forte ou rajadas acima de 60 km/h 3; mar agitado ou água toda imprópria 4; baía ou lagoa sem coleta do IMA 6,5; chuva moderada ou mais de 20 mm nas 24 h anteriores 5.
 
 | Categoria | Banho e areia | Família | Surf | Fatores |
 |---|---|---|---|---|
-| Clima | 36 | 34 | 19 | Sensação térmica, chuva, nuvens, UV, tendência da pressão |
-| Mar e areia | 40 | 40 | 70 | Ondas, vento, faixa de areia e fundo, temperatura da água, balneabilidade, chuva anterior, maré |
+| Clima | 40 | 37 | 19 | Chuva, sensação térmica, vento (menos no surf), nuvens, UV |
+| Mar e areia | 36 | 37 | 70 | Ondas, vento (só no surf), faixa de areia e fundo, temperatura da água, balneabilidade, chuva anterior, maré |
 | Atrações | 12 | 13 | 4 | Restaurantes próximos, passeios, estrutura |
 | Acesso e lotação | 12 | 13 | 7 | Lotação, trânsito, estacionamento, chegada à areia |
+
+Escolhas que podem parecer estranhas:
+
+- **Vento:** para banho é conforto na areia, então conta no clima. A agitação que ele causa na água já está em "ondas". No surf ele alisa ou estraga a onda, então conta no mar.
+- **Pressão:** não tem peso, porque a previsão de chuva e vento já a considera. Queda de 3 hPa ou mais em 3 h vira aviso.
+- **Maré:** pesa mais em praia estreita do que em praia larga.
+- **Lagoas:** maré e temperatura da água não existem na previsão e saem da conta.
 
 Pesos, curvas e limites ficam no início de `js/score.js`. As praias ficam em `js/praias.js`.
 
@@ -56,7 +68,7 @@ Restaurantes contam pela proximidade (valem metade a cada 2,5 km, até 8 km). A 
 
 ### Acesso e lotação
 
-É uma estimativa, não uma medição. Combina a procura da praia com época do ano, feriados, Carnaval, dia da semana, hora e tempo (dia feio esvazia a praia). O acesso nunca fica mais de 1,5 ponto acima da pior entre clima e mar: praia vazia porque chove não é vantagem.
+É uma estimativa, não uma medição. A curva de época segue a SC-401: a contagem da PMRv ficou uns 60% acima do dia comum no fim de dezembro de 2024 e em janeiro de 2025. Combina a procura da praia com época do ano, feriados, Carnaval, dia da semana, hora e tempo (dia feio esvazia a praia). O acesso nunca fica mais de 1,5 ponto acima da pior entre clima e mar: praia vazia porque chove não é vantagem.
 
 ### Filtro de pega-turista
 

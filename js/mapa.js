@@ -125,6 +125,7 @@
     mapa.getPane("vento").style.pointerEvents = "none";
     const camada = L.layerGroup();
     const fluxo = new Fluxo([]);
+    const voce = L.circleMarker([0, 0], { radius: 8, weight: 3, color: "#ffffff", fillColor: "#1b64be", fillOpacity: 1 }).bindTooltip("Você está aqui");
 
     const vestir = () => {
       el.classList.toggle("escuro", temaEscuro());
@@ -138,7 +139,7 @@
     return {
       leaflet: mapa,
       enquadrar(praias) {
-        if (praias.length) mapa.fitBounds(praias.map((p) => [p.lat, p.lon]), { paddingTopLeft: [26, 64], paddingBottomRight: [26, 26] });
+        if (praias.length) mapa.fitBounds(praias.map((p) => [p.lat, p.lon]), { paddingTopLeft: [26, 64], paddingBottomRight: [26, 26], animate: false });
         if (!mapa.hasLayer(camada)) { camada.addTo(mapa); vestir(); }
       },
       /** true = ruas; false = relevo. */
@@ -157,6 +158,10 @@
             title: p.titulo, alt: p.titulo, zIndexOffset: p.ordem * 1000, riseOnHover: true,
           }).on("click", p.aoClicar).addTo(camada);
         }
+      },
+      /** Ponto azul na posição da pessoa; null tira. */
+      eu(pos) {
+        if (pos) voce.setLatLng([pos.lat, pos.lon]).addTo(mapa); else voce.remove();
       },
       /** amostras: [{lat, lon, u, v}] em km/h; null tira o fluxo do mapa. */
       vento(amostras, animado) {

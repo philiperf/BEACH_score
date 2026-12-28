@@ -7,6 +7,15 @@
   <title>Beach Score: a melhor praia de Floripa agora</title>
   <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em clima, mar, atrações, acesso e lotação.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%231b64be'/><path d='M4 20c4 0 4-4 8-4s4 4 8 4 4-4 8-4' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+  <link rel="apple-touch-icon" href="img/icone-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#f3f7f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1417" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Beach Score: a melhor praia de Floripa agora">
+  <meta property="og:description" content="Notas de 0 a 10 para as praias e lagoas da ilha, agora e nos próximos dias.">
+  <meta property="og:url" content="https://philiperf.github.io/BEACH_score/">
+  <meta property="og:image" content="https://philiperf.github.io/BEACH_score/img/capa.jpg">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -52,16 +61,15 @@
       <summary>Filtros e pesos <span id="resumo-pesos"></span></summary>
       <div>
         <label class="campo">Região
-          <select name="regiao"><option value="">Ilha toda</option><option value="aberto">Só mar aberto, sem as baías</option></select>
+          <select name="regiao"><option value="">Ilha toda</option><option value="aberto">Só mar aberto, sem baías e lagoas</option></select>
         </label>
         <label class="campo">Foco
           <select name="foco"><option value="">Qualquer um</option></select>
         </label>
         <label class="campo">Movimento na ilha
           <select name="movimento">
-            <option value="auto">Automático</option>
+            <option value="auto">Normal para a época</option>
             <option value="vazia">Mais vazia que o normal</option>
-            <option value="normal">Normal para a época</option>
             <option value="cheia">Mais cheia que o normal</option>
           </select>
         </label>
@@ -76,6 +84,16 @@
       </div>
     </details>
   </form>
+
+  <div class="atalhos">
+    <button type="button" id="perto" aria-pressed="false">Perto de mim</button>
+    <label id="campo-raio" hidden><span class="oculto">Distância máxima</span>
+      <select id="raio"><option value="5">Até 5 km</option><option value="10">Até 10 km</option><option value="20">Até 20 km</option><option value="0">Qualquer distância</option></select>
+    </label>
+    <button type="button" id="so-favoritas" aria-pressed="false">★ Favoritas</button>
+    <button type="button" id="instalar" hidden>Instalar no celular</button>
+    <span class="apoio" id="recado-perto" role="status">“Perto de mim” usa sua localização só neste aparelho, para calcular distâncias.</span>
+  </div>
 
   <div id="aviso" class="aviso" role="alert" hidden></div>
 
@@ -111,6 +129,11 @@
       </section>
     </div>
 
+    <section aria-labelledby="t-sol" class="cartao" id="por-do-sol">
+      <h2 id="t-sol">Pôr do sol</h2>
+      <div id="sol"></div>
+    </section>
+
     <section aria-labelledby="t-grade" class="cartao">
       <h2 id="t-grade">Todas as praias por horário</h2>
       <p class="apoio">Toque em uma nota para ver os detalhes. Os períodos sem sol ficam de fora.</p>
@@ -124,12 +147,14 @@
   </main>
 
   <footer>
+    <p id="como-instalar">Para ter o ícone na tela inicial e abrir sem sinal com a última previsão: no iPhone, toque em Compartilhar e em “Adicionar à Tela de Início”; no Android, abra o menu do navegador e toque em “Instalar app” ou “Adicionar à tela inicial”.</p>
     <p>Previsão de tempo e mar: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0). Relevo do mapa: Copernicus DEM (© DLR e.V. 2010-2014 e © Airbus Defence and Space GmbH 2014-2018, fornecido pelo programa Copernicus da União Europeia e da ESA), ESA WorldCover 2021 e Terrain Tiles. Qualidade da água: <a href="https://balneabilidade.ima.sc.gov.br/">IMA/SC</a>. A onda em cada praia é uma estimativa e não substitui as bandeiras dos guarda-vidas.</p>
   </footer>
 
   <dialog id="detalhe" closedby="any" aria-labelledby="d-nome">
     <div class="d-topo">
       <h1 id="d-nome"></h1>
+      <button type="button" id="favoritar" aria-pressed="false"></button>
       <form method="dialog"><button aria-label="Fechar" autofocus>✕</button></form>
     </div>
     <div id="d-corpo"></div>
@@ -146,6 +171,7 @@
   <script src="data/movimento.js"></script>
   <script src="js/atracoes.js"></script>
   <script src="js/acesso.js"></script>
+  <script src="js/sol.js"></script>
   <script src="js/score.js"></script>
   <script src="js/dados.js"></script>
   <script src="js/mapa.js"></script>

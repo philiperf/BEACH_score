@@ -15,7 +15,10 @@
   const PESO_MINIMO_PRINCIPAL = 14; // fatores com esse peso ou mais podem ser "o pior fator principal"
   const FOLGA = 1.5;
   const VALIDADE_LAUDO_DIAS = 45; // no inverno a coleta é mensal
-  const FETCH_BAIA_M = 8000; // extensão típica de água para o vento formar onda nas baías
+  // Extensão típica de água (m) para o vento formar onda nas baías e nas lagoas.
+  const FETCH_BAIA_M = 8000;
+  const FETCH_LAGOA_M = 2000;
+  const QUEDA_PRESSAO = -3; // hPa em 3 h: sinal de frente chegando
 
   // [valor medido, subnota]
   const CURVAS = {
@@ -26,7 +29,6 @@
     vento: [[0, 92], [8, 100], [15, 88], [22, 62], [30, 32], [40, 8], [50, 0]],
     uv: [[2, 100], [5, 90], [7, 70], [9, 45], [11, 20], [13, 0]],
     agua: [[15, 0], [18, 25], [20, 50], [22, 75], [24, 95], [26, 100]],
-    pressao: [[-5, 0], [-3, 40], [-2, 70], [-1, 100]],
     // Chuva acumulada antes da visita (mm): lava ruas e rios para o mar.
     posChuva: [[0, 100], [5, 85], [15, 50], [30, 15], [50, 0]],
     // Posição da maré entre a mais baixa (0) e a mais alta (1) da semana: maré cheia come a faixa de areia.
@@ -38,7 +40,6 @@
     chuva: "Chuva",
     nuvens: "Nuvens",
     uv: "Índice UV",
-    pressao: "Tendência da pressão",
     ondas: "Ondas",
     vento: "Vento",
     agua: "Temperatura da água",
@@ -57,13 +58,16 @@
   const CATEGORIAS = { clima: "Clima", mar: "Mar e areia", atracoes: "Atrações", acesso: "Acesso e lotação" };
 
   // Pesos em %: `categorias` soma 100, e os fatores de cada categoria também.
+  // Vento: para banho é conforto na areia (clima), porque a agitação da água já está em "ondas".
+  // No surf fica no mar, porque é ele que alisa ou estraga a onda.
+  // Pressão não tem peso: ninguém a sente e a previsão de chuva e vento já a considera. Queda rápida vira aviso.
   const PERFIS = {
     geral: {
       nome: "Banho e areia",
-      categorias: { clima: 36, mar: 40, atracoes: 12, acesso: 12 },
+      categorias: { clima: 40, mar: 36, atracoes: 12, acesso: 12 },
       pesos: {
-        clima: { sensacao: 34, chuva: 34, nuvens: 18, uv: 10, pressao: 4 },
-        mar: { ondas: 29, vento: 18, areia: 15, agua: 14, limpeza: 14, posChuva: 6, mare: 4 },
+        clima: { chuva: 30, sensacao: 28, vento: 18, nuvens: 14, uv: 10 },
+        mar: { ondas: 34, limpeza: 18, areia: 17, agua: 17, posChuva: 9, mare: 5 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
         acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
       },
@@ -72,10 +76,10 @@
     },
     familia: {
       nome: "Família com crianças",
-      categorias: { clima: 34, mar: 40, atracoes: 13, acesso: 13 },
+      categorias: { clima: 37, mar: 37, atracoes: 13, acesso: 13 },
       pesos: {
-        clima: { sensacao: 32, chuva: 32, uv: 20, nuvens: 12, pressao: 4 },
-        mar: { ondas: 34, limpeza: 16, areia: 14, vento: 14, agua: 14, posChuva: 5, mare: 3 },
+        clima: { chuva: 28, sensacao: 26, uv: 18, vento: 16, nuvens: 12 },
+        mar: { ondas: 38, limpeza: 19, areia: 16, agua: 14, posChuva: 9, mare: 4 },
         atracoes: { estrutura: 45, restaurantes: 30, passeios: 25 },
         acesso: { lotacao: 35, transito: 25, vagas: 20, chegada: 20 },
       },
@@ -86,7 +90,7 @@
       nome: "Surf",
       categorias: { clima: 19, mar: 70, atracoes: 4, acesso: 7 },
       pesos: {
-        clima: { chuva: 35, sensacao: 35, uv: 12, nuvens: 10, pressao: 8 },
+        clima: { sensacao: 38, chuva: 35, uv: 15, nuvens: 12 },
         mar: { ondas: 52, vento: 28, agua: 8, limpeza: 5, posChuva: 3, mare: 2, areia: 2 },
         atracoes: { restaurantes: 45, passeios: 35, estrutura: 20 },
         acesso: { lotacao: 45, transito: 25, vagas: 15, chegada: 15 },
@@ -127,12 +131,12 @@
 
   /** Altura estimada na arrebentação (m), a partir da onda em alto-mar ou do vento, nas baías. */
   function ondaNaPraia(praia, h) {
-    if (praia.baia) {
+    if (praia.baia || praia.lagoa) {
       if (!ok(h.vento)) return null;
       // Crescimento limitado pela pista (JONSWAP): Hs = 0,0016 · U · raiz(F/g)
       const u = h.vento / 3.6;
       const frontal = Math.max(0, alinhamento(h.ventoDir, praia.frente));
-      return 0.0016 * u * Math.sqrt(FETCH_BAIA_M / 9.81) * (0.3 + 0.7 * frontal);
+      return 0.0016 * u * Math.sqrt((praia.lagoa ? FETCH_LAGOA_M : FETCH_BAIA_M) / 9.81) * (0.3 + 0.7 * frontal);
     }
     if (!ok(h.ondaMar)) return null;
     // Parte da energia contorna as pontas (refração), por isso nunca zera.
@@ -154,9 +158,11 @@
   /** Acrescenta a uma hora do modelo os valores estimados para a praia. */
   function horaNaPraia(praia, h) {
     const onda = ondaNaPraia(praia, h);
-    return Object.assign({}, h, {
+    // A previsão do mar não vale para as lagoas: nem temperatura, nem maré, nem ondulação.
+    const semMar = praia.lagoa ? { agua: null, mare: null, mareRel: null, mareTend: null, ondaMar: null, ondaDir: null, ondaPeriodo: null } : null;
+    return Object.assign({}, h, semMar, {
       onda,
-      forca: forcaDaOnda(onda, praia.baia ? null : h.ondaPeriodo),
+      forca: forcaDaOnda(onda, praia.baia || praia.lagoa ? null : h.ondaPeriodo),
       ventoAreia: ventoNaPraia(praia, h),
     });
   }
@@ -209,12 +215,12 @@
       nuvens: curva(CURVAS.nuvens, v.nuvens),
       agua: curva(CURVAS.agua, v.agua),
       uv: curva(CURVAS.uv, v.uv),
-      pressao: curva(CURVAS.pressao, v.pressaoDelta),
       // Baía sem laudo não ganha o benefício da dúvida; em mar aberto o fator só sai da conta.
-      limpeza: limpeza ? 100 * (1 - limpeza.ruins.length / limpeza.pontos.length) : praia.baia ? 40 : null,
+      limpeza: limpeza ? 100 * (1 - limpeza.ruins.length / limpeza.pontos.length) : praia.baia || praia.lagoa ? 40 : null,
       areia: ok(praia.areia) ? [10, 35, 75, 100][praia.areia] : null,
       posChuva: curva(CURVAS.posChuva, v.chuvaAnterior),
-      mare: curva(CURVAS.mare, v.mareRel),
+      // Maré cheia some com a praia estreita e quase não muda a larga.
+      mare: ok(v.mareRel) ? 100 - (100 - curva(CURVAS.mare, v.mareRel)) * [1.3, 1.3, 1, 0.5][praia.areia ?? 2] : null,
       restaurantes: fixa(entorno.restaurantes),
       passeios: fixa(entorno.passeios),
       estrutura: fixa(entorno.estrutura),
@@ -235,7 +241,7 @@
     if (v.chuvaMm >= 4) t.push({ cat: "clima", teto: 3, texto: "Chuva forte prevista" });
     else if (v.chuvaMm >= 1) t.push({ cat: "clima", teto: 5, texto: "Chuva prevista" });
     if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Mar agitado para este perfil" });
-    if (v.rajada >= 60) t.push({ cat: "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
+    if (v.rajada >= 60) t.push({ cat: perfil.pesos.clima.vento ? "clima" : "mar", teto: 3, texto: "Rajadas de vento acima de 60 km/h" });
     if (v.chuva24 >= 20) t.push({ cat: "mar", teto: 5, texto: `${Math.round(v.chuva24)} mm de chuva nas 24 h anteriores: evite entrar no mar` });
     const agua = qualidadeDaAgua(praia);
     if (agua && agua.ruins.length) {
@@ -249,7 +255,8 @@
       });
     }
     // As baías recebem esgoto e quase sempre têm pontos impróprios: sem laudo, a nota não passa de boa.
-    if (!agua && praia.baia) t.push({ cat: "mar", teto: 6.5, texto: "Água sem análise do IMA nesta praia" });
+    if (!agua && (praia.baia || praia.lagoa)) t.push({ cat: "mar", teto: 6.5, texto: "Água sem análise do IMA nesta praia" });
+    if (ok(v.pressaoDelta) && v.pressaoDelta <= QUEDA_PRESSAO) t.push({ cat: "clima", teto: 10, texto: "Pressão caindo rápido: o tempo pode virar" }); // só avisa
     return t;
   }
 
@@ -276,7 +283,7 @@
   /**
    * Nota de uma praia para valores já agregados. Devolve null se não der para avaliar o clima.
    * pesosCategoria: {clima, mar, atracoes, acesso} para trocar os pesos do perfil (qualquer escala).
-   * movimento: "vazia", "normal", "cheia" ou "auto" (relato local em data/movimento.js).
+   * movimento: "vazia" ou "cheia" quando a ilha foge do normal da época; qualquer outro valor = normal.
    */
   function avaliar(praia, v, perfilId, pesosCategoria, movimento) {
     const perfil = PERFIS[perfilId] || PERFIS.geral;

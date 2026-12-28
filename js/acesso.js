@@ -18,6 +18,7 @@
     "solidao": [0.4, 1], "naufragados": [0.35, 1, 30],
     "sambaqui": [0.35, 1], "santo-antonio": [0.5, 1], "cacupe": [0.2, 1], "tapera": [0.3, 1], "garcia": [0.1, 1],
     "ribeirao": [0.4, 1], "costeira-do-ribeirao": [0.15, 1], "caiacanga": [0.2, 1], "tapera-do-ribeirao": [0.15, 1], "caieira": [0.2, 1],
+    "lagoa-da-conceicao": [0.6, 1], "canto-da-lagoa": [0.3, 0], "lagoa-do-peri": [0.7, 0],
   };
   for (const p of BS.PRAIAS) {
     const [procura, vagas, chegada = 100] = E[p.id];
@@ -25,9 +26,9 @@
   }
 
   // Quanto cada caminho trava no pior horário (0 a 1).
-  const CAMINHO = { Norte: 0.85, Leste: 1, Sul: 0.85, Oeste: 0.6 };
-  const VIA = { Norte: "SC-401", Leste: "Lagoa da Conceição", Sul: "SC-405 e SC-406" };
-  const via = (p) => VIA[p.regiao] || (p.mar === "norte" ? "SC-401" : "SC-405 e estrada do Ribeirão");
+  const CAMINHO = { Norte: 0.85, Leste: 1, Sul: 0.85, Oeste: 0.6, Lagoas: 0.95 };
+  const VIA = { Norte: "SC-401", Leste: "Lagoa da Conceição", Sul: "SC-405 e SC-406", Lagoas: "Lagoa da Conceição" };
+  const via = (p) => p.via || VIA[p.regiao] || (p.mar === "norte" ? "SC-401" : "SC-405 e estrada do Ribeirão");
 
   // [hora, intensidade]
   const PRAIA_CHEIA = [[6, 0.1], [9, 0.45], [11, 0.85], [13, 0.95], [15, 1], [17, 0.8], [19, 0.35], [21, 0.1]];
@@ -54,7 +55,8 @@
     const folga = semana === 0 || semana === 6 || carnaval || pascoaEm === 2 || FERIADOS.includes(md);
     let epoca;
     if (carnaval || md >= "12-26" || md <= "01-05") epoca = 1;
-    else if (mes === 1) epoca = 0.9;
+    // Contagem da PMRv na SC-401: o fim de dezembro (desde o dia 20) enche como janeiro, uns 60% acima do dia comum.
+    else if (mes === 1 || md >= "12-20") epoca = 0.9;
     else if (md >= "12-15") epoca = 0.75;
     else if (mes === 2) epoca = 0.7;
     else if (mes === 3 || mes === 11 || mes === 12) epoca = 0.45;
@@ -63,16 +65,8 @@
     return { hora: d.getUTCHours() + d.getUTCMinutes() / 60, folga, epoca, dia: folga ? 1 : 0.4 + 0.5 * epoca };
   }
 
-  const MANUAL = { vazia: 0.6, normal: 1, cheia: 1.3 };
-  /** Multiplicador do movimento: opção do usuário ou o relato local, que perde efeito com os dias. */
-  function fatorMovimento(praia, t, modo) {
-    if (MANUAL[modo]) return MANUAL[modo];
-    const r = BS.MOVIMENTO;
-    if (!r) return 1;
-    const idade = (t - Date.parse(`${r.data}T00:00:00-03:00`) / 1000) / 86400;
-    if (idade < 0 || idade >= r.dias) return 1;
-    return 1 + ((r.praias[praia.id] ?? r.regioes[praia.regiao] ?? 1) - 1) * (1 - idade / r.dias);
-  }
+  // Escolha de quem usa: a ilha está mais vazia ou mais cheia do que o normal da época.
+  const MANUAL = { vazia: 0.6, cheia: 1.3 };
 
   const ate1 = (x) => Math.min(1, Math.max(0, x));
   /**
@@ -83,7 +77,7 @@
     const chegada = praia.chegada;
     if (typeof t !== "number") return { subs: { lotacao: null, transito: null, vagas: null, chegada } };
     const c = calendario(t);
-    const mov = fatorMovimento(praia, t, modo);
+    const mov = MANUAL[modo] || 1;
     const tempo = ate1(0.25 + 0.1 * (climaNota ?? 7.5));
     const lotacao = ate1(praia.procura * c.epoca * c.dia * BS.curva(PRAIA_CHEIA, c.hora) * tempo * mov);
     const lazer = c.epoca * c.dia * tempo * mov * BS.curva(VIA_LAZER, c.hora);
@@ -100,5 +94,5 @@
       },
     };
   };
-  Object.assign(BS, { calendario, fatorMovimento });
+  BS.calendario = calendario;
 })(typeof globalThis !== "undefined" ? globalThis : window);

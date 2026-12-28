@@ -7,6 +7,8 @@
  * mar       ponto de PONTOS_MAR usado para ondas e temperatura da água.
  * baia      true nas praias das baías Norte/Sul: a ondulação oceânica não entra, então a
  *           onda é estimada pelo vento local (ver js/score.js).
+ * lagoa     true nas lagoas: sem ondulação, maré nem temperatura da água na previsão.
+ * via       caminho saindo do Centro, quando foge do padrão da região (js/acesso.js).
  * ima       números dos pontos de coleta do IMA/SC (balneabilidade) nesta praia. Vazio = sem coleta.
  */
 (function (raiz) {
@@ -22,7 +24,7 @@
   };
 
   const p = (id, nome, regiao, lat, lon, frente, exposicao, mar, extra) =>
-    Object.assign({ id, nome, regiao, lat, lon, frente, exposicao, mar, acesso: "facil", baia: false, ima: [] }, extra);
+    Object.assign({ id, nome, regiao, lat, lon, frente, exposicao, mar, acesso: "facil", baia: false, lagoa: false, ima: [] }, extra);
 
   BS.PRAIAS = [
     // Norte
@@ -66,5 +68,9 @@
     p("caiacanga", "Caiacanga", "Oeste", -27.7602, -48.5728, 345, 0, "sul", { baia: true, ima: [63] }),
     p("tapera-do-ribeirao", "Tapera do Ribeirão", "Oeste", -27.7885, -48.563, 225, 0, "sul", { baia: true }),
     p("caieira", "Caieira da Barra do Sul", "Oeste", -27.813, -48.5595, 280, 0, "sul", { baia: true }),
+    // Lagoas
+    p("lagoa-da-conceicao", "Lagoa da Conceição", "Lagoas", -27.6091, -48.4487, 350, 0, "leste", { lagoa: true, ima: [37, 39, 61] }),
+    p("canto-da-lagoa", "Canto da Lagoa", "Lagoas", -27.6159, -48.484, 90, 0, "leste", { lagoa: true, ima: [41, 72] }),
+    p("lagoa-do-peri", "Lagoa do Peri", "Lagoas", -27.7265, -48.509, 270, 0, "leste", { lagoa: true, via: "SC-405 e SC-406", ima: [74] }),
   ];
 })(typeof globalThis !== "undefined" ? globalThis : window);

@@ -53,6 +53,9 @@
     "caiacanga": [["sossego", "natureza"], ["Ponta da Caiacanga"], 1, 1],
     "tapera-do-ribeirao": [["sossego"], ["Pôr do sol na baía"], 0, 1],
     "caieira": [["sossego", "natureza"], ["Início da trilha para Naufragados"], 0, 1],
+    "lagoa-da-conceicao": [["gastronomia", "agito", "familia"], ["Stand-up paddle, caiaque e windsurfe", "Barco para a Costa da Lagoa"], 3, 1],
+    "canto-da-lagoa": [["sossego", "familia"], ["Stand-up paddle e caiaque"], 1, 1],
+    "lagoa-do-peri": [["natureza", "familia"], ["Trilhas no parque", "Caiaque e stand-up paddle"], 2, 2],
   };
   for (const p of BS.PRAIAS) {
     const [focos, passeios, estrutura, areia] = E[p.id];
@@ -71,6 +74,7 @@
   const RAIO_KM = 8; // além disso, o restaurante não entra na lista da praia
   const MEIA_VIDA_KM = 2.5; // a cada 2,5 km o restaurante vale metade
 
+  BS.distanciaKm = distanciaKm;
   function distanciaKm(aLat, aLon, bLat, bLon) {
     const rad = Math.PI / 180;
     const x = (bLon - aLon) * rad * Math.cos(((aLat + bLat) / 2) * rad);
@@ -90,7 +94,7 @@
     const soma = alcance * perto.reduce((s, r) => s + r.valor * 0.5 ** (r.km / MEIA_VIDA_KM), 0);
     const atracoes = (BS.ATRACOES || []).filter(BS.passaNoFiltro)
       .map((a) => Object.assign({ km: distanciaKm(praia.lat, praia.lon, a.lat, a.lon) }, a))
-      .filter((a) => a.km <= RAIO_KM).sort((a, b) => a.km - b.km);
+      .filter((a) => a.km <= RAIO_KM && a.nome !== praia.nome).sort((a, b) => a.km - b.km);
     const votadas = atracoes.reduce((s, a) => s + 0.5 ** (a.km / MEIA_VIDA_KM), 0);
     const e = {
       perto,

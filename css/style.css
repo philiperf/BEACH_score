@@ -63,6 +63,11 @@ button:disabled { opacity: .55; cursor: default; }
 .marcar { display: flex; align-items: center; gap: 8px; min-height: 42px; }
 .marcar input { width: 20px; height: 20px; accent-color: var(--acento); }
 
+.atalhos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 16px; }
+.atalhos .apoio { margin: 0; }
+.atalhos button[aria-pressed="true"] { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); font-weight: 600; }
+.atalhos select { min-height: 40px; padding: 0 10px; background: var(--superficie); border: 1px solid var(--linha); border-radius: 10px; }
+
 .aviso { margin-bottom: 16px; padding: 12px 16px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--linha); }
 .aviso.erro { border-color: var(--evite); }
 
@@ -139,6 +144,7 @@ main[aria-busy="true"] { opacity: .5; }
 .ranking .n { height: 38px; border-radius: 9px; display: grid; place-content: center; font-weight: 650; font-variant-numeric: tabular-nums; }
 .ranking .nome { font-weight: 600; }
 .ranking .nome span { font-weight: 400; color: var(--tinta-2); font-size: .85rem; margin-left: 6px; }
+.estrela { margin-left: 5px; font-style: normal; color: light-dark(#9a6700, #f0c14b); }
 .ranking .medidas { color: var(--tinta-2); font-size: .88rem; }
 .ranking .alerta, .alertas { color: var(--tinta); font-size: .88rem; }
 .partes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .88rem; }
@@ -169,7 +175,11 @@ main[aria-busy="true"] { opacity: .5; }
 dialog { width: min(620px, 100vw - 24px); max-height: min(860px, 100dvh - 24px); padding: 0; border: 1px solid var(--linha); border-radius: 18px; background: var(--superficie); color: var(--tinta); overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(8 18 22 / .55); overflow: hidden; overscroll-behavior: contain; }
 .d-topo { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 14px 10px 20px; background: var(--superficie); }
-.d-topo button { width: 40px; padding: 0; }
+.d-topo h1 { margin-right: auto; }
+.d-topo form button { width: 40px; padding: 0; }
+#favoritar { white-space: nowrap; }
+.compartilhar { align-items: center; gap: 8px 10px; }
+.compartilhar .apoio { margin: 0; overflow-wrap: anywhere; }
 #d-corpo { padding: 0 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 #d-corpo h2 { margin-bottom: 8px; }
 .d-nota { display: flex; align-items: center; gap: 14px; }

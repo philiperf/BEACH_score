@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
 jobs:
   atualizar:
     runs-on: ubuntu-latest
@@ -21,3 +22,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Atualiza laudos de balneabilidade" -- data
           git push
+          # Push feito pelo próprio Actions não refaz o site: pede a publicação.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+        env:
+          GH_TOKEN: ${{ github.token }}

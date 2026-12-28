@@ -23,6 +23,8 @@ const trocar = (texto, de, para) => {
 let html = await readFile(new URL("index.html", raiz), "utf8");
 html = trocar(html, "</title>", `</title>
   <meta name="claude:search" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis por horário, com mapa de relevo, vento, temperatura, ranking, clima, mar, atrações, restaurantes, acesso e lotação. Serve para escolher a praia e a hora. Previsão gravada na data mostrada no topo.">`);
+// Instalação e prévia de link só fazem sentido no site.
+html = html.replace(/^ *<(link rel="(manifest|apple-touch-icon)"|meta property="og:).*\n/gm, "");
 html = trocar(html, '  <script src="js/praias.js">', `  <script>globalThis.BeachScore = { PREVISAO_GRAVADA: "data/previsao.json" };</script>
   <script src="js/praias.js">`);
 
