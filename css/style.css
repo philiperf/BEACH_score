@@ -164,6 +164,9 @@ main[aria-busy="true"] { opacity: .5; }
 .acoes { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-top: 12px; }
 #curadoria { margin-top: 16px; }
 #curadoria summary { cursor: pointer; min-height: 40px; align-content: center; }
+.dobra summary { cursor: pointer; min-height: 44px; align-content: center; }
+.dobra summary h2 { display: inline; }
+.dobra[open] summary { margin-bottom: 6px; }
 .comparar { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .comparar th, .comparar td { padding: 8px 8px 8px 0; border-top: 1px solid var(--linha); text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
 .comparar thead th { border-top: 0; vertical-align: bottom; }

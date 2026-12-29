@@ -12,7 +12,7 @@ Notas de 0 a 10 para as praias e lagoas da Ilha de Florianópolis, agora e nos p
 - Três perfis: banho e areia, família com crianças e surf.
 - **Como está o mar:** ondulação, onda de vento, período e de que lado o vento bate, com um desenho da praia vista de cima e o mar hora a hora.
 - **Meu dia:** diz quando está livre e recebe praia, almoço e pôr do sol, com rota e texto para o WhatsApp.
-- **Comparar:** duas praias lado a lado, fator por fator.
+- **Comparar:** duas praias lado a lado, fator por fator. Começa fechada e abre com um toque.
 - Link de uma praia e horário para mandar no WhatsApp, favoritas, praias perto de você e melhores lugares para o pôr do sol.
 - Instala no celular e abre sem sinal, com a última previsão (`manifest.webmanifest` e `sw.js`).
 

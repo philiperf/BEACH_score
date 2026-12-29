@@ -603,6 +603,7 @@
     estado.comparar = [id, outra ? outra.praia.id : BS.PRAIAS.find((p) => p.id !== id).id];
     $("detalhe").close();
     desenharComparacao(ordenadas(estado.sel));
+    $("comparar").open = true;
     $("comparar").scrollIntoView({ block: "start" });
     $("comparacao").querySelectorAll("select")[1].focus({ preventScroll: true });
   }
@@ -1120,6 +1121,9 @@
     addEventListener("appinstalled", () => { $("instalar").hidden = true; $("como-instalar").hidden = true; });
     $("instalar").addEventListener("click", () => { if (convite) convite.prompt(); convite = null; $("instalar").hidden = true; });
     if (!BS.PREVISAO_GRAVADA && "serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("sw.js").catch(console.warn);
+
+    // A comparação começa fechada; o atalho do topo já a abre.
+    document.querySelector('a[href="#comparar"]').addEventListener("click", () => { $("comparar").open = true; });
 
     desenharMetodo();
     addEventListener("hashchange", () => { if (estado.dados) abrirDoLink(); });
