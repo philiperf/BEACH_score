@@ -1,6 +1,6 @@
 /*
  * Abre o site sem sinal. Os arquivos vêm sempre da rede quando ela responde; a cópia guardada só entra
- * se a rede falhar ou demorar. Só trata arquivos do próprio site: ruas e consultas diretas à Open-Meteo não passam por aqui.
+ * se a rede falhar ou demorar. Só trata arquivos do próprio site: as ruas do mapa não passam por aqui.
  */
 const CACHE = "beachscore-v2";
 const ESPERA_MS = 4000;

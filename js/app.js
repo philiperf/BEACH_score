@@ -958,7 +958,7 @@
     prepararDia();
     const avisos = estado.recado ? [estado.recado] : [];
     estado.recado = "";
-    if (d.velho) avisos.push(`Não consegui uma previsão nova. Mostrando a de ${F_CURTA.format(d.quando)}.`);
+    if (d.velho) avisos.push(`A previsão nova está atrasada. Mostrando a de ${F_CURTA.format(d.quando)}.`);
     if (d.semMar) avisos.push("A previsão do mar não respondeu. As notas estão sem ondas e sem temperatura da água, use com cautela.");
     if (!estado.intervalos[0].agora) avisos.push(`Agora está escuro na ilha, então a lista começa em: ${rotuloCompleto(estado.intervalos[0]).toLowerCase()}.`);
     avisar(avisos.join(" "), d.velho || d.semMar);
@@ -1124,6 +1124,9 @@
 
     // A comparação começa fechada; o atalho do topo já a abre.
     document.querySelector('a[href="#comparar"]').addEventListener("click", () => { $("comparar").open = true; });
+
+    // Versões antigas guardavam aqui a previsão que o próprio aparelho buscava.
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith("beachscore:dados:")) localStorage.removeItem(k); } catch { /* modo privado */ }
 
     desenharMetodo();
     addEventListener("hashchange", () => { if (estado.dados) abrirDoLink(); });

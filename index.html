@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <meta name="color-scheme" content="light dark">
   <title>Beach Score: a melhor praia de Floripa agora</title>
   <meta name="description" content="Notas de 0 a 10 para as praias da Ilha de Florianópolis, agora e nos próximos dias, com base em clima, mar, atrações, acesso e lotação.">
@@ -190,7 +190,7 @@
 
   <div id="dica" role="presentation" hidden></div>
 
-  <!-- Scripts clássicos (não módulos) para que o arquivo também abra com dois cliques, sem servidor. -->
+  <!-- Scripts clássicos (não módulos): os mesmos arquivos servem à página, às rotinas e aos testes. -->
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="js/praias.js"></script>
   <script src="data/balneabilidade.js"></script>

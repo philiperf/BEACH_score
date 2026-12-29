@@ -350,33 +350,45 @@ test("restaurantes: categoria e bairro existem", () => {
   for (const r of BS.RESTAURANTES) assert.ok(BS.CATEGORIAS_RESTAURANTE[r.cat] && BS.BAIRROS[r.bairro], r.nome);
 });
 
-test("previsão gravada: usa o arquivo recente, consulta direto se envelheceu e recusa outra lista de praias", async () => {
+test("previsão gravada: a página só lê o arquivo do site, avisa se envelheceu e recusa outra lista de praias", async () => {
   const fs = require("node:fs"), path = require("node:path");
   const cru = JSON.parse(fs.readFileSync(path.join(__dirname, "../data/previsao.json"), "utf8"));
   assert.deepEqual(cru.ids, BS.PRAIAS.map((p) => p.id));
   const original = globalThis.fetch;
   const buscas = [];
-  const simular = (arquivo, direto) => {
-    buscas.length = 0;
-    globalThis.fetch = async (url) => {
-      buscas.push(String(url));
-      const externo = String(url).startsWith("https://");
-      if (externo && !direto) return { ok: false, status: 429, json: async () => ({ reason: "limite" }) };
-      return { ok: true, status: 200, json: async () => (!externo ? arquivo : String(url).includes("marine") ? cru.mar : cru.tempo) };
-    };
-  };
+  const simular = (arquivo) => { globalThis.fetch = async (url) => { buscas.push(String(url)); return { ok: !!arquivo, status: arquivo ? 200 : 404, json: async () => arquivo }; }; };
   try {
-    simular({ ...cru, quando: Date.now() - 3600e3 }, true);
+    simular({ ...cru, quando: Date.now() - 3600e3 });
     assert.equal((await BS.carregar()).velho, false);
-    assert.equal(buscas.length, 1);
-    const velha = { ...cru, quando: Date.now() - 30 * 3600e3 };
-    simular(velha, true);
-    assert.ok(Date.now() - (await BS.carregar()).quando < 5000);
-    simular(velha, false);
-    assert.equal((await BS.carregar()).velho, true);
-    simular({ ...cru, quando: Date.now(), ids: cru.ids.slice(1) }, false);
+    const quando = Date.now() - 30 * 3600e3;
+    simular({ ...cru, quando });
+    const velha = await BS.carregar();
+    assert.deepEqual([velha.velho, velha.quando], [true, quando]);
+    simular({ ...cru, quando: Date.now(), ids: cru.ids.slice(1) });
     await assert.rejects(BS.carregar());
+    simular(null);
+    await assert.rejects(BS.carregar());
+    assert.deepEqual(buscas, Array(4).fill("data/previsao.json"));
   } finally { globalThis.fetch = original; }
+});
+
+test("agendador: pede a rotina ao GitHub, só avisa às 6h e 18h, e acusa chave ruim", async () => {
+  const { default: agendador } = await import("../agendador/cloudflare.mjs");
+  assert.deepEqual(Object.keys(agendador), ["scheduled"]); // sem endereço público que dispare
+  const original = globalThis.fetch, log = console.log;
+  let pedido, status = 204;
+  globalThis.fetch = async (url, opcoes) => { pedido = { url, ...opcoes }; return { ok: status < 300, status }; };
+  console.log = () => {};
+  const rodar = (hora, chave = " teste\n") => agendador.scheduled({ scheduledTime: Date.UTC(2026, 11, 29, hora, 25) }, { CHAVE_GITHUB: chave });
+  try {
+    for (const [hora, avisar] of [[9, "true"], [21, "true"], [15, "false"]]) {
+      await rodar(hora);
+      assert.deepEqual(JSON.parse(pedido.body), { ref: "main", inputs: { avisar } });
+    }
+    assert.equal(pedido.headers.Authorization, "Bearer teste");
+    for (status of [401, 403, 404, 500]) await assert.rejects(rodar(15));
+    await assert.rejects(rodar(15, ""), /CHAVE_GITHUB/);
+  } finally { globalThis.fetch = original; console.log = log; }
 });
 
 test("segurança: política ativa, sem código embutido, sem dados pessoais e actions fixadas", () => {
@@ -385,11 +397,12 @@ test("segurança: política ativa, sem código embutido, sem dados pessoais e ac
   const html = ler("index.html");
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.ok(/script-src 'self';/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe/.test(csp));
+  assert.match(csp, /connect-src 'self';/); // o celular de quem visita não consulta outros sites
   assert.ok(!/<script(?![^>]*src=)|\son\w+=|\sstyle=/.test(html));
   for (const f of fs.readdirSync(path.join(__dirname, "../js"))) assert.ok(!/\.innerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(ler(`js/${f}`)), f);
   for (const [, ref] of ler(".github/workflows/dados.yml").matchAll(/uses: \S+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/);
   // Só o endereço genérico do robô pode aparecer.
-  for (const f of ["index.html", "README.md", "sw.js", ...["js", "data", "scripts"].flatMap((d) => fs.readdirSync(path.join(__dirname, "..", d)).map((x) => `${d}/${x}`))]) {
+  for (const f of ["index.html", "README.md", "sw.js", ...["js", "data", "scripts", "agendador"].flatMap((d) => fs.readdirSync(path.join(__dirname, "..", d)).map((x) => `${d}/${x}`))]) {
     assert.ok(!/[\w.+-]+@(gmail|hotmail|outlook|yahoo|icloud)\./i.test(ler(f)), f);
   }
 });

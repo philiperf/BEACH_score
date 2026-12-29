@@ -2,9 +2,15 @@ name: Atualizar previsão e balneabilidade
 on:
   schedule:
     # O GitHub atrasa ou pula boa parte dos horários, então toda rodada confere tudo e só grava o que mudou.
+    # Quem dispara na hora certa é o agendador da Cloudflare (agendador/cloudflare.mjs); estes são a reserva.
     - cron: "25 * * * *"
-    - cron: "41 9,21 * * *" # 6h41 e 18h41 de Brasília: só nestas uma falha do IMA vira e-mail
+    - cron: "41 9,21 * * *" # 6h41 e 18h41 de Brasília: destas, só nestas uma falha vira e-mail
   workflow_dispatch:
+    inputs:
+      avisar:
+        description: Mandar e-mail se uma fonte falhar
+        type: boolean
+        default: true
 permissions: {}
 concurrency: atualizar-dados
 jobs:
@@ -40,10 +46,10 @@ jobs:
           git push
           # Push feito pelo próprio Actions não refaz o site: pede a publicação.
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
-      # Uma falha isolada se resolve na hora seguinte. Só vira erro (e e-mail) se a previsão envelheceu ou o IMA falhou.
+      # Só vira erro (e e-mail) se a previsão envelheceu ou o IMA falhou, e não nas rodadas de toda hora: seriam até 24 por dia.
       - name: Avisar se alguma fonte falhou
+        if: ${{ !endsWith(github.event.schedule, ' * * * *') && github.event.inputs.avisar != 'false' }}
         env:
-          # Na rodada de toda hora (seja qual for o minuto), uma falha do IMA não avisa: seriam até 24 e-mails por dia.
-          LAUDOS: ${{ !endsWith(github.event.schedule, ' * * * *') && steps.laudos.outcome || '' }}
+          LAUDOS: ${{ steps.laudos.outcome }}
         run: |
           node -e 'const h = (Date.now() - JSON.parse(require("fs").readFileSync("data/previsao.json")).quando) / 36e5; console.log(`Previsão com ${h.toFixed(1)} h`); process.exit(h > 12 || process.env.LAUDOS === "failure" ? 1 : 0)'

@@ -20,7 +20,7 @@ Notas de 0 a 10 para as praias e lagoas da Ilha de Florianópolis, agora e nos p
 
 Não precisa instalar nada nem ter chave de API.
 
-- **No computador:** `npm start` e abra <http://localhost:8080>. Abrir o `index.html` com dois cliques também funciona, mas o mapa de ruas pode não carregar.
+- **No computador:** `npm start` e abra <http://localhost:8080>. Abrir o `index.html` com dois cliques não funciona: o navegador bloqueia a leitura da previsão.
 - **Na internet:** o GitHub Pages publica a branch `main` a cada push.
 - **Onde a página não pode acessar a internet** (artefatos do Claude, por exemplo): `node scripts/artefato.mjs` gera `dist/`, com a previsão gravada. Ela vale por até 7 dias e não se atualiza sozinha.
 
@@ -40,9 +40,9 @@ Não precisa instalar nada nem ter chave de API.
 | Avisos de estacionamento | Notícias com data e link; não mudam a nota | À mão, em `data/movimento.js` |
 | Nascer e pôr do sol | Fórmula da NOAA | Calculado na página, em `js/sol.js` |
 
-A Action `.github/workflows/dados.yml` confere a previsão a cada hora e só grava quando ela muda. Os modelos soltam previsão nova a cada 6 h (tempo) ou 12 h (ondas). Os laudos do IMA são conferidos na mesma rodada. O GitHub atrasa ou pula parte dos horários, então na prática são algumas rodadas por dia. Para rodar na hora: aba Actions, "Run workflow". No computador: `npm run previsao` e `npm run balneabilidade`.
+A Action `.github/workflows/dados.yml` confere a previsão a cada hora e só grava quando ela muda. Os modelos soltam previsão nova a cada 6 h (tempo) ou 12 h (ondas). Os laudos do IMA são conferidos na mesma rodada. O GitHub atrasa ou pula parte dos horários; `agendador/cloudflare.mjs` é um agendador grátis na Cloudflare que o manda rodar na hora certa, e as instruções estão no arquivo. Para rodar na hora: aba Actions, "Run workflow". No computador: `npm run previsao` e `npm run balneabilidade`.
 
-Se o arquivo da previsão tiver mais de 12 h, o navegador consulta a Open-Meteo direto, no máximo 4 vezes por dia por aparelho. O uso gratuito dela é só para fins não comerciais, até 10.000 consultas por dia; cada conferência gasta cerca de 57 (estimativa), ou 1.480 por dia.
+O celular de quem visita nunca consulta a Open-Meteo. Se a previsão gravada passar de 12 h, a página avisa e continua mostrando a última. O uso gratuito dela é só para fins não comerciais, até 10.000 consultas por dia; cada conferência gasta cerca de 57 (estimativa), ou 1.480 por dia.
 
 ## Segurança e privacidade
 
