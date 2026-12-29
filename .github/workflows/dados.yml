@@ -1,9 +1,9 @@
 name: Atualizar previsão e balneabilidade
 on:
   schedule:
-    # O GitHub pode atrasar ou pular um horário; longe da hora cheia isso é mais raro.
-    - cron: "25 * * * *" # previsão: confere toda hora e só grava se mudou
-    - cron: "41 9,21 * * *" # laudos do IMA e previsão: 6h41 e 18h41 de Brasília
+    # O GitHub atrasa ou pula boa parte dos horários, então toda rodada confere tudo e só grava o que mudou.
+    - cron: "25 * * * *"
+    - cron: "41 9,21 * * *" # 6h41 e 18h41 de Brasília: só nestas uma falha do IMA vira e-mail
   workflow_dispatch:
 permissions: {}
 concurrency: atualizar-dados
@@ -26,7 +26,6 @@ jobs:
         continue-on-error: true
       - run: node scripts/balneabilidade.mjs
         id: laudos
-        if: "!endsWith(github.event.schedule, ' * * * *')" # pula no horário de toda hora, seja qual for o minuto
         continue-on-error: true
       - run: npm test
       - name: Gravar e publicar
@@ -44,6 +43,7 @@ jobs:
       # Uma falha isolada se resolve na hora seguinte. Só vira erro (e e-mail) se a previsão envelheceu ou o IMA falhou.
       - name: Avisar se alguma fonte falhou
         env:
-          LAUDOS: ${{ steps.laudos.outcome }}
+          # Na rodada de toda hora (seja qual for o minuto), uma falha do IMA não avisa: seriam até 24 e-mails por dia.
+          LAUDOS: ${{ !endsWith(github.event.schedule, ' * * * *') && steps.laudos.outcome || '' }}
         run: |
           node -e 'const h = (Date.now() - JSON.parse(require("fs").readFileSync("data/previsao.json")).quando) / 36e5; console.log(`Previsão com ${h.toFixed(1)} h`); process.exit(h > 12 || process.env.LAUDOS === "failure" ? 1 : 0)'
