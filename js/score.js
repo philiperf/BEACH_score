@@ -35,6 +35,8 @@
   const AREIA_VOANDO = 10; // km/h acima do início: deixa de ser só rente ao chão
   const DESCONTO_AREIA = 25; // pontos (de 100) que a areia voando tira da subnota de vento
   const VENTO_RUIM = 32; // km/h na areia a partir dos quais o vento limita a nota de clima
+  // Teto da nota (0 a 10) quando a chuva é quase certa, pela quantidade em mm/h. Garoa já acaba com o dia de praia.
+  const TETO_CHUVA = [[0, 5.5], [0.1, 4], [0.5, 3], [1, 2.5], [2, 2], [4, 1.5]];
   const QUEDA_PRESSAO = -3; // hPa em 3 h: sinal de frente chegando
 
   // [valor medido, subnota]
@@ -310,11 +312,29 @@
     return pontos.length ? { pontos, ruins: pontos.filter((p) => p.condicao === "IMPRÓPRIO") } : null;
   }
 
+  /**
+   * Quanto a chuva limita a nota: vale inteiro com 70% de chance ou mais e some em 40%. Chuva fraca com o céu
+   * aberto é pancada passageira e pesa metade. No surf a garoa não atrapalha: só contam chuva e chuva forte.
+   */
+  function tetoDaChuva(v, perfil) {
+    const mm = v.chuvaMm;
+    if (!ok(mm) && !ok(v.chuvaProb)) return null;
+    const porQuantidade = mm >= 4 ? 3 : mm >= 1 ? 5 : 10; // vale com qualquer chance
+    let teto = porQuantidade;
+    if (!perfil.ventoTerral) {
+      let certeza = ok(v.chuvaProb) ? limitar((v.chuvaProb - 40) / 30, 0, 1) : mm > 0 ? 1 : 0;
+      if (!(mm >= 1) && ok(v.nuvens)) certeza *= limitar(0.5 + (v.nuvens - 40) / 80, 0.5, 1);
+      teto = Math.min(teto, 10 - (10 - curva(TETO_CHUVA, mm || 0)) * certeza);
+    }
+    if (teto > 7) return null;
+    return { teto, texto: mm >= 4 ? "Chuva forte prevista" : mm >= 1 ? "Chuva prevista" : mm >= 0.1 ? "Chuva fraca prevista" : "Chance alta de chuva" };
+  }
+
   function travas(praia, v, perfil) {
     const t = [];
     if (v.codigo >= 95) t.push({ cat: "clima", teto: 1.5, texto: "Risco de trovoada: saia da água e da areia" });
-    if (v.chuvaMm >= 4) t.push({ cat: "clima", teto: 3, texto: "Chuva forte prevista" });
-    else if (v.chuvaMm >= 1) t.push({ cat: "clima", teto: 5, texto: "Chuva prevista" });
+    const chuva = tetoDaChuva(v, perfil);
+    if (chuva) t.push({ cat: "clima", ...chuva });
     if (v.forca >= perfil.marPerigoso) t.push({ cat: "mar", teto: 4, texto: "Ondas fortes demais para este perfil" });
     const agua = ventoNaAgua(praia, v);
     if (!perfil.ventoTerral && agua && agua.lado === "terra" && agua.forte) {

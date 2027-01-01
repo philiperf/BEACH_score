@@ -187,6 +187,18 @@ test("arquivo de balneabilidade cobre todos os pontos do catálogo", () => {
   for (const p of BS.PRAIAS) for (const n of p.ima) assert.ok(BS.BALNEABILIDADE[n], `${p.id}: ponto ${n}`);
 });
 
+test("chuva: garoa quase certa já derruba a nota; pancada com sol, pouca chance e surf perdem menos", () => {
+  const hoje = { chuvaProb: 95, chuvaMm: 0.3, nuvens: 100, sensacao: 25, codigo: 51 }; // 1º/1/2027, que dava 5,7
+  for (const p of BS.PRAIAS) assert.ok(nota(p.id, hoje).nota < 4, p.nome);
+  const chuvas = [0, 0.1, 0.5, 1, 2, 4].map((chuvaMm) => nota("jurere", { ...hoje, chuvaMm }).nota);
+  assert.ok(chuvas.every((n, i) => !i || n < chuvas[i - 1]), chuvas.join());
+  assert.ok(chuvas[5] <= 1.5);
+  assert.ok(nota("jurere", { ...hoje, nuvens: 30 }).nota > nota("jurere", hoje).nota + 2);
+  assert.ok(!nota("jurere", { ...hoje, chuvaProb: 35 }).alertas.some((a) => /huva/.test(a.texto)));
+  assert.ok(!nota("mole", hoje, "surf").alertas.some((a) => /huva/.test(a.texto)));
+  assert.ok(nota("mole", { ...hoje, chuvaMm: 5 }, "surf").nota <= 3);
+});
+
 test("chuva anterior soma as 24 h até a hora avaliada", () => {
   const n = 60, col = (f) => Array.from({ length: n }, (_, i) => f(i));
   const hourly = { time: col((i) => i * 3600) };
